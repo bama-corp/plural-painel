@@ -7,6 +7,7 @@ import {
   formatDateBr,
 } from '../lib/whatsappNotify.js'
 import { notifyPanelBadgeDigest } from '../lib/panelNotifDigest.js'
+import { notifyDueSupportFollowUps } from '../lib/supportFollowUps.js'
 
 const router = Router()
 
@@ -100,6 +101,17 @@ router.get('/alertas', async (req, res) => {
     })
     .catch(() => 0)
 
+  let followUpsDue = 0
+  let followUpsNotified = 0
+  if (!testAdmin) {
+    const fu = await notifyDueSupportFollowUps().catch((e) => {
+      console.error('[cron] notifyDueSupportFollowUps:', e)
+      return { dueCount: 0, newlyNotified: 0 }
+    })
+    followUpsDue = fu.dueCount
+    followUpsNotified = fu.newlyNotified
+  }
+
   const extraLines: string[] = []
   if (!testAdmin) {
     if (vencidosAutoSent > 0) {
@@ -110,6 +122,9 @@ router.get('/alertas', async (req, res) => {
     }
     if (inscricoesPendentes > 0) {
       extraLines.push(`Inscrições Netflix pendentes: ${inscricoesPendentes}`)
+    }
+    if (followUpsDue > 0) {
+      extraLines.push(`Follow-ups de suporte em atraso/hoje: ${followUpsDue}`)
     }
     if (servidoresPagamento.length > 0) {
       extraLines.push(
@@ -141,6 +156,8 @@ router.get('/alertas', async (req, res) => {
     salasVencendo: salasVencendo.length,
     salasVencidas: salasVencidas.length,
     servidoresProblema: servidoresProblema.length,
+    followUpsDue: testAdmin ? undefined : followUpsDue,
+    followUpsNotified: testAdmin ? undefined : followUpsNotified,
   })
 })
 

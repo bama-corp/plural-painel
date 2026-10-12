@@ -24,6 +24,7 @@ import { ensureClientTableColumns, ensureClientIptvAccountsTable, syncClientIptv
 import { ensureClientRoveId, ensureRoveIdsForClients } from '../lib/roveId.js'
 import { decryptField, encryptField } from '../lib/fieldCrypto.js'
 import { notifyPhPanel } from '../lib/notifyPh.js'
+import { debitarCreditosRenovacaoCliente } from '../lib/servidorCreditos.js'
 
 const router = Router()
 
@@ -551,6 +552,13 @@ router.post('/:id/renovar', auditLog('renew_client', 'client'), async (req, res)
       whatsappNotificadoVencimentoAt: null,
     },
   })
+  const creditosResult =
+    client.servico === 'iptv'
+      ? await debitarCreditosRenovacaoCliente(id, mesesAdd).catch((e) => {
+          console.error('[clients] debitarCreditosRenovacaoCliente:', e)
+          return { gastos: [], warning: null as string | null }
+        })
+      : { gastos: [], warning: null as string | null }
   const updated = await prisma.client.findUnique({ where: { id }, include: { sala: true } })
   if (!updated) return res.status(404).json({ error: 'Cliente não encontrado' })
   const fimStr = dataFim.toLocaleDateString('pt-BR')
@@ -566,6 +574,8 @@ router.post('/:id/renovar', auditLog('renew_client', 'client'), async (req, res)
   res.json({
     ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
     areaClienteAtiva: !!updated.portalPinHash,
+    creditosGastos: creditosResult.gastos.length > 0 ? creditosResult.gastos : undefined,
+    creditosWarning: creditosResult.warning || undefined,
   })
 })
 

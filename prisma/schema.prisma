@@ -62,8 +62,27 @@ model Client {
 
   indicacoesComoIndicador Indicacao[] @relation("indicador")
   iptvAccounts            ClientIptvAccount[]
+  supportFollowUps        SupportFollowUp[]
 
   @@map("clients")
+}
+
+/// Follow-ups agendados no Centro de Suporte
+model SupportFollowUp {
+  id          Int       @id @default(autoincrement())
+  clientId    Int       @map("client_id")
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  dueAt       DateTime  @map("due_at")
+  note        String?
+  status      String    @default("pendente") // pendente | feito | cancelado
+  createdById Int?      @map("created_by_id")
+  notifiedAt  DateTime? @map("notified_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([dueAt, status])
+  @@index([clientId])
+  @@map("support_follow_ups")
 }
 
 // Contas/linhas IPTV de um cliente (facturação continua no Client)
@@ -113,6 +132,10 @@ model Servidor {
   totalClientes Int      @default(0) @map("total_clientes")
   mensalidade   Decimal? @db.Decimal(10, 2) // custo mensal do servidor (principal)
   dataPagamento DateTime? @map("data_pagamento") // próxima data de pagamento do servidor
+  /// Painel com créditos infinitos (true) ou saldo limitado (false)
+  creditosInfinitos Boolean @default(true) @map("creditos_infinitos")
+  /// Saldo de créditos (só se creditosInfinitos=false; pode ser negativo)
+  creditos      Int       @default(0)
   status        String    @default("online")    // online | instável | offline
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

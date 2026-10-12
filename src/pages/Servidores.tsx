@@ -25,6 +25,20 @@ interface Servidor {
   dataPagamento?: string | null
   servidorId?: number | null
   servidor?: { id: number; nome: string } | null
+  /** true = créditos não terminam; false = saldo limitado */
+  creditosInfinitos?: boolean
+  creditos?: number
+}
+
+const EMPTY_SERVIDOR_FORM: Partial<Servidor> = {
+  nome: '',
+  tipo: 'principal',
+  status: 'online',
+  servidorId: null,
+  mensalidade: null,
+  dataPagamento: null,
+  creditosInfinitos: true,
+  creditos: 0,
 }
 
 export default function Servidores() {
@@ -36,14 +50,7 @@ export default function Servidores() {
   const [renovarMeses, setRenovarMeses] = useState<number | ''>('')
   const [servidorToSuspender, setServidorToSuspender] = useState<Servidor | null>(null)
   const [servidorToDelete, setServidorToDelete] = useState<Servidor | null>(null)
-  const [form, setForm] = useState<Partial<Servidor>>({
-    nome: '',
-    tipo: 'principal',
-    status: 'online',
-    servidorId: null,
-    mensalidade: null,
-    dataPagamento: null,
-  })
+  const [form, setForm] = useState<Partial<Servidor>>({ ...EMPTY_SERVIDOR_FORM })
   const [filter, setFilter] = useState({ tipo: '', status: '' })
   const [search, setSearch] = useState('')
   const [searchDebounced, setSearchDebounced] = useState('')
@@ -94,11 +101,14 @@ export default function Servidores() {
       return
     }
     try {
+      const infinito = form.creditosInfinitos !== false
       const payload = {
         ...form,
         nome,
         mensalidade: form.tipo === 'principal' ? (form.mensalidade ?? null) : null,
         dataPagamento: form.tipo === 'principal' ? (form.dataPagamento || null) : null,
+        creditosInfinitos: infinito,
+        creditos: infinito ? 0 : Number(form.creditos ?? 0),
       }
       if (modal === 'new') {
         await api.post('/api/servidores', payload)
@@ -108,7 +118,7 @@ export default function Servidores() {
         showSuccess(`Servidor «${nome}» actualizado.`)
       }
       setModal(null)
-      setForm({ nome: '', tipo: 'principal', status: 'online', servidorId: null, mensalidade: null, dataPagamento: null })
+      setForm({ ...EMPTY_SERVIDOR_FORM })
       load()
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao guardar')
@@ -192,7 +202,7 @@ export default function Servidores() {
         <button
           type="button"
           onClick={() => {
-            setForm({ nome: '', tipo: 'principal', status: 'online', servidorId: null, mensalidade: null, dataPagamento: null })
+            setForm({ ...EMPTY_SERVIDOR_FORM })
             setModal('new')
           }}
           className="flex w-full items-center justify-center gap-2 py-2 px-4 bg-white text-black rounded-md hover:bg-primary-700 text-sm font-medium sm:w-auto"
@@ -282,6 +292,26 @@ export default function Servidores() {
                   <p className="text-sm text-gray-400 mt-1">
                     <span className="font-medium">{s.totalClientes}</span> clientes
                   </p>
+                  <p className="text-sm text-gray-400 mt-1">
+                    Créditos:{' '}
+                    {s.creditosInfinitos !== false ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-sky-900/40 text-sky-300">
+                        Infinitos
+                      </span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium tabular-nums ${
+                          (s.creditos ?? 0) <= 0
+                            ? 'bg-red-900/50 text-red-300'
+                            : (s.creditos ?? 0) <= 5
+                              ? 'bg-amber-900/40 text-amber-200'
+                              : 'bg-emerald-900/40 text-emerald-300'
+                        }`}
+                      >
+                        {s.creditos ?? 0} disponíveis
+                      </span>
+                    )}
+                  </p>
                   {s.tipo === 'principal' && (
                     <>
                       <p className="text-sm text-gray-400 mt-1">
@@ -330,7 +360,11 @@ export default function Servidores() {
                 <button
                   type="button"
                   onClick={() => {
-                    setForm({ ...s })
+                    setForm({
+                      ...s,
+                      creditosInfinitos: s.creditosInfinitos !== false,
+                      creditos: s.creditos ?? 0,
+                    })
                     setModal('edit')
                   }}
                   className="inline-flex items-center justify-center h-8 px-3 rounded-md border border-primary-500/50 bg-primary-500/10 text-primary-300 hover:bg-primary-500/30 hover:text-white hover:border-primary-400 shadow-sm shadow-primary-900/40 transition-colors"
@@ -602,6 +636,64 @@ export default function Servidores() {
                     )}
                   </div>
                 </div>
+              </div>
+
+              <div className="border-t border-netflix-border/60 pt-3">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500 mb-2.5">
+                  Créditos do painel
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <RoveFormLabel required>Tipo de créditos</RoveFormLabel>
+                    <RoveSelect
+                      compact
+                      required
+                      value={form.creditosInfinitos === false ? 'limitado' : 'infinito'}
+                      onChange={(e) => {
+                        const infinito = e.target.value === 'infinito'
+                        setForm((f) => ({
+                          ...f,
+                          creditosInfinitos: infinito,
+                          creditos: infinito ? f.creditos ?? 0 : f.creditos ?? 0,
+                        }))
+                      }}
+                    >
+                      <option value="infinito">Infinitos (não terminam)</option>
+                      <option value="limitado">Limitados (saldo)</option>
+                    </RoveSelect>
+                  </div>
+                  <div>
+                    <RoveFormLabel required={form.creditosInfinitos === false}>
+                      Créditos disponíveis
+                    </RoveFormLabel>
+                    {form.creditosInfinitos === false ? (
+                      <input
+                        type="number"
+                        required
+                        step={1}
+                        value={form.creditos ?? 0}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            creditos: e.target.value === '' ? 0 : Math.trunc(Number(e.target.value)),
+                          }))
+                        }
+                        className={ROVE_FORM_INPUT_SM}
+                        placeholder="0"
+                        title="Saldo de créditos do painel"
+                      />
+                    ) : (
+                      <div className={ROVE_FORM_LOCKED_SM}>
+                        <span className="text-gray-400">Sem limite</span>
+                        <RoveLockedBadge label="Infinito" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[10px] text-gray-500 mt-1.5">
+                  Em painéis limitados, cada mês renovado num cliente IPTV gasta 1 crédito (não bloqueia se
+                  faltar — só avisa).
+                </p>
               </div>
 
               <div className="border-t border-netflix-border/60 pt-3">

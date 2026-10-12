@@ -10,6 +10,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   activate_client: 'Ativar cliente',
   delete_client: 'Eliminar cliente',
   send_support_message: 'Mensagem de suporte',
+  create_support_followup: 'Follow-up de suporte criado',
+  update_support_followup: 'Follow-up de suporte actualizado',
   create_servidor: 'Criar servidor',
   update_servidor: 'Atualizar servidor',
   suspend_servidor: 'Suspender servidor',

@@ -17,6 +17,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  ChevronDown,
 } from 'lucide-react'
 import { RoveDatePicker } from '../components/RoveDatePicker'
 import { RoveSelect } from '../components/RoveSelect'
@@ -258,6 +259,10 @@ export default function Clientes() {
     removerPinPortal: false,
     iptvAccountsForm: servicoInicial === 'iptv' ? [emptyIptvAccount()] : [],
   })
+  /** Accordion: só uma conta IPTV aberta de cada vez (null = todas minimizadas). */
+  const [iptvAccountOpenKey, setIptvAccountOpenKey] = useState<string | null>(
+    () => form.iptvAccountsForm?.[0]?.key ?? null
+  )
 
   function load(searchQuery = searchDebounced) {
     setLoading(true)
@@ -316,13 +321,15 @@ export default function Clientes() {
       try {
         const detail = await api.get<Client>(`/api/clients/${id}`)
         if (cancelled) return
+        const accounts = accountsFromClient(detail)
         setForm({
           ...detail,
           whatsapp: formatWhatsapp(detail.whatsapp || ''),
           portalPin: '',
           removerPinPortal: false,
-          iptvAccountsForm: accountsFromClient(detail),
+          iptvAccountsForm: accounts,
         })
+        setIptvAccountOpenKey(accounts[0]?.key ?? null)
         setModal('edit')
         const url = new URL(window.location.href)
         url.searchParams.delete('id')
@@ -487,6 +494,7 @@ export default function Clientes() {
       {
         const serv = (servicoFixo ?? tab) as 'iptv' | 'netflix'
         const defs = planoPredefinido(serv)
+        const nextAccounts = serv === 'iptv' ? [emptyIptvAccount()] : []
         setForm({
           nome: '',
           whatsapp: emptyWhatsapp(),
@@ -498,8 +506,9 @@ export default function Clientes() {
           revendedorId: null,
           portalPin: '',
           removerPinPortal: false,
-          iptvAccountsForm: serv === 'iptv' ? [emptyIptvAccount()] : [],
+          iptvAccountsForm: nextAccounts,
         })
+        setIptvAccountOpenKey(nextAccounts[0]?.key ?? null)
       }
       load()
     } catch (e) {
@@ -515,8 +524,14 @@ export default function Clientes() {
     }
     const meses = Math.min(24, Math.max(1, renovarMeses))
     try {
-      await api.post(`/api/clients/${clientRenovar.id}/renovar`, { meses })
+      const result = await api.post<{
+        creditosWarning?: string
+        creditosGastos?: unknown[]
+      }>(`/api/clients/${clientRenovar.id}/renovar`, { meses })
       showSuccess(`Renovação de ${meses} mês(es) registada para «${clientRenovar.nome}».`)
+      if (result?.creditosWarning) {
+        showWarning(result.creditosWarning)
+      }
       setClientRenovar(null)
       setRenovarMeses('')
       load()
@@ -669,6 +684,7 @@ export default function Clientes() {
             type="button"
             onClick={() => {
               const defs = planoPredefinido(tab)
+              const nextAccounts = tab === 'iptv' ? [emptyIptvAccount()] : []
               setForm({
                 nome: '',
                 whatsapp: emptyWhatsapp(),
@@ -680,8 +696,9 @@ export default function Clientes() {
                 revendedorId: null,
                 portalPin: '',
                 removerPinPortal: false,
-                iptvAccountsForm: tab === 'iptv' ? [emptyIptvAccount()] : [],
+                iptvAccountsForm: nextAccounts,
               })
+              setIptvAccountOpenKey(nextAccounts[0]?.key ?? null)
               setModal('new')
             }}
             className="flex w-full items-center justify-center gap-2 rounded-md border border-white bg-white py-2.5 px-5 text-sm font-medium text-black shadow-md shadow-black/25 transition-colors hover:border-neutral-200 hover:bg-neutral-200 sm:w-auto"
@@ -950,13 +967,15 @@ export default function Clientes() {
                               onClick={async () => {
                                 try {
                                   const detail = await api.get<Client>(`/api/clients/${c.id}`)
+                                  const accounts = accountsFromClient(detail)
                                   setForm({
                                     ...detail,
                                     whatsapp: formatWhatsapp(detail.whatsapp || ''),
                                     portalPin: '',
                                     removerPinPortal: false,
-                                    iptvAccountsForm: accountsFromClient(detail),
+                                    iptvAccountsForm: accounts,
                                   })
+                                  setIptvAccountOpenKey(accounts[0]?.key ?? null)
                                   setModal('edit')
                                 } catch (e) {
                                   showError(e instanceof Error ? e.message : 'Erro ao carregar cliente')
@@ -1620,12 +1639,14 @@ export default function Clientes() {
                           </p>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              const next = emptyIptvAccount()
                               setForm((f) => ({
                                 ...f,
-                                iptvAccountsForm: [...(f.iptvAccountsForm ?? []), emptyIptvAccount()],
+                                iptvAccountsForm: [...(f.iptvAccountsForm ?? []), next],
                               }))
-                            }
+                              setIptvAccountOpenKey(next.key)
+                            }}
                             className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-netflix-border text-[11px] text-gray-300 hover:bg-white/5 hover:text-white"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1639,34 +1660,66 @@ export default function Clientes() {
                               s.status == null ||
                               s.id === acc.servidorId
                           )
+                          const isOpen = iptvAccountOpenKey === acc.key
+                          const summaryBits = [
+                            acc.label?.trim() || null,
+                            acc.username?.trim() || null,
+                            servidoresConta.find((s) => s.id === acc.servidorId)?.nome ?? null,
+                          ].filter(Boolean)
                           return (
                             <div
                               key={acc.key}
-                              className="rounded-md border border-netflix-border/80 bg-netflix-panel/40 p-2.5 space-y-2"
+                              className="rounded-md border border-netflix-border/80 bg-netflix-panel/40 overflow-hidden"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-medium text-gray-300">
-                                  Conta {idx + 1}
-                                </span>
+                              <div className="flex items-center gap-1.5 px-2.5 py-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setIptvAccountOpenKey((prev) =>
+                                      prev === acc.key ? null : acc.key
+                                    )
+                                  }
+                                  className="flex min-w-0 flex-1 items-center gap-2 text-left hover:bg-white/[0.03] rounded-md -ml-1 px-1 py-0.5"
+                                  aria-expanded={isOpen}
+                                >
+                                  <ChevronDown
+                                    className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${
+                                      isOpen ? 'rotate-0' : '-rotate-90'
+                                    }`}
+                                  />
+                                  <span className="text-xs font-medium text-gray-300 shrink-0">
+                                    Conta {idx + 1}
+                                  </span>
+                                  {!isOpen && summaryBits.length > 0 && (
+                                    <span className="truncate text-[11px] text-gray-500">
+                                      — {summaryBits.join(' · ')}
+                                    </span>
+                                  )}
+                                </button>
                                 {(form.iptvAccountsForm?.length ?? 0) > 1 && (
                                   <button
                                     type="button"
                                     title="Remover conta"
-                                    onClick={() =>
-                                      setForm((f) => ({
-                                        ...f,
-                                        iptvAccountsForm: (f.iptvAccountsForm ?? []).filter(
-                                          (a) => a.key !== acc.key
-                                        ),
-                                      }))
-                                    }
-                                    className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-red-500/40 text-red-300 hover:bg-red-500/20"
+                                    onClick={() => {
+                                      const next = (form.iptvAccountsForm ?? []).filter(
+                                        (a) => a.key !== acc.key
+                                      )
+                                      setForm((f) => ({ ...f, iptvAccountsForm: next }))
+                                      setIptvAccountOpenKey((open) => {
+                                        if (open !== acc.key) return open
+                                        return (
+                                          next[Math.max(0, idx - 1)]?.key ?? next[0]?.key ?? null
+                                        )
+                                      })
+                                    }}
+                                    className="inline-flex items-center justify-center h-7 w-7 shrink-0 rounded-md border border-red-500/40 text-red-300 hover:bg-red-500/20"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 )}
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {isOpen && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 px-2.5 pb-2.5 border-t border-netflix-border/50 pt-2">
                                 <div>
                                   <label className="block font-medium text-gray-400 text-[10px] mb-0.5">
                                     Etiqueta
@@ -1694,7 +1747,7 @@ export default function Clientes() {
                                   </label>
                                   <input
                                     type="text"
-                                    required
+                                    required={isOpen}
                                     value={acc.username}
                                     onChange={(e) => {
                                       const v = e.target.value
@@ -1802,6 +1855,7 @@ export default function Clientes() {
                                   />
                                 </div>
                               </div>
+                              )}
                             </div>
                           )
                         })}

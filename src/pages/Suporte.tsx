@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Headphones,
   Search,
@@ -10,12 +10,19 @@ import {
   QrCode,
   RefreshCw,
   ExternalLink,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
+  Plus,
 } from 'lucide-react'
 import { api } from '../api/client'
 import { useAlert } from '../contexts/AlertContext'
 import { useAuth } from '../contexts/AuthContext'
 import { RoveSelect } from '../components/RoveSelect'
 import { RoveWhatsappLink } from '../components/RoveWhatsappLink'
+import { RoveDatePicker } from '../components/RoveDatePicker'
 import { ROVE_FORM_INPUT_SM, RoveFormLabel } from '../components/roveFormUi'
 import { FinanceiroConfirmModal } from './financeiro/FinanceiroConfirmModal'
 import { formatWhatsapp } from '../utils/whatsapp'
@@ -39,6 +46,21 @@ interface WhatsappStatus {
   awaitingQr?: boolean
   message?: string
   pairUrl?: string
+}
+
+interface FollowUpItem {
+  id: number
+  clientId: number
+  dueAt: string
+  note: string | null
+  status: string
+  client?: {
+    id: number
+    nome: string
+    whatsapp: string
+    servico: string
+    status: string
+  }
 }
 
 const MAX_MESSAGE_LEN = 2000
@@ -84,15 +106,45 @@ function formatDate(s: string) {
   }
 }
 
+function ymd(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function startOfMonth(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), 1)
+}
+
+function endOfMonth(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0)
+}
+
+function tomorrowYmd(): string {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + 1)
+  return ymd(d)
+}
+
+function dayKeyFromIso(iso: string): string {
+  const d = new Date(iso)
+  return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate()))
+}
+
 const statusColors: Record<string, string> = {
   ativo: 'bg-green-900/50 text-green-300',
   vencido: 'bg-red-900/50 text-red-300',
   cancelado: 'bg-gray-700 text-gray-300',
 }
 
+const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+
 export default function Suporte() {
   const { user } = useAuth()
   const { showError, showSuccess, showWarning } = useAlert()
+  const [tab, setTab] = useState<'mensagens' | 'calendario'>('mensagens')
   const [clients, setClients] = useState<SupportClient[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -106,6 +158,18 @@ export default function Suporte() {
   const [waStatus, setWaStatus] = useState<WhatsappStatus | null>(null)
   const [waRefreshing, setWaRefreshing] = useState(false)
   const [waRestarting, setWaRestarting] = useState(false)
+
+  const [monthCursor, setMonthCursor] = useState(() => startOfMonth(new Date()))
+  const [followUps, setFollowUps] = useState<FollowUpItem[]>([])
+  const [dueItems, setDueItems] = useState<FollowUpItem[]>([])
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [calLoading, setCalLoading] = useState(false)
+
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [scheduleClientId, setScheduleClientId] = useState<number | ''>('')
+  const [scheduleDue, setScheduleDue] = useState(tomorrowYmd())
+  const [scheduleNote, setScheduleNote] = useState('')
+  const [scheduleSaving, setScheduleSaving] = useState(false)
 
   const operadorNetflix = user?.role === 'netflix'
   const operadorIptv = user?.role === 'iptv'
@@ -143,6 +207,42 @@ export default function Suporte() {
         })
       )
   }, [])
+
+  const loadDue = useCallback(async () => {
+    try {
+      const r = await api.get<{ count: number; items: FollowUpItem[] }>(
+        '/api/suporte/follow-ups/due'
+      )
+      setDueItems(Array.isArray(r.items) ? r.items : [])
+    } catch {
+      setDueItems([])
+    }
+  }, [])
+
+  const loadMonth = useCallback(async () => {
+    setCalLoading(true)
+    try {
+      const from = ymd(startOfMonth(monthCursor))
+      const to = ymd(endOfMonth(monthCursor))
+      const r = await api.get<{ items: FollowUpItem[] }>(
+        `/api/suporte/follow-ups?from=${from}&to=${to}`
+      )
+      setFollowUps(Array.isArray(r.items) ? r.items : [])
+    } catch (e) {
+      setFollowUps([])
+      showError(e instanceof Error ? e.message : 'Erro ao carregar calendário')
+    } finally {
+      setCalLoading(false)
+    }
+  }, [monthCursor, showError])
+
+  useEffect(() => {
+    void loadDue()
+  }, [loadDue])
+
+  useEffect(() => {
+    if (tab === 'calendario') void loadMonth()
+  }, [tab, loadMonth])
 
   async function refreshWaStatus() {
     setWaRefreshing(true)
@@ -193,6 +293,37 @@ export default function Suporte() {
     }
   }, [clients, selectedId])
 
+  const byDay = useMemo(() => {
+    const map = new Map<string, FollowUpItem[]>()
+    for (const f of followUps) {
+      const key = dayKeyFromIso(f.dueAt)
+      const list = map.get(key) ?? []
+      list.push(f)
+      map.set(key, list)
+    }
+    return map
+  }, [followUps])
+
+  const calendarCells = useMemo(() => {
+    const first = startOfMonth(monthCursor)
+    // Monday = 0 … Sunday = 6
+    const jsDow = (first.getDay() + 6) % 7
+    const daysInMonth = endOfMonth(monthCursor).getDate()
+    const cells: Array<{ date: Date | null; key: string | null }> = []
+    for (let i = 0; i < jsDow; i++) cells.push({ date: null, key: null })
+    for (let d = 1; d <= daysInMonth; d++) {
+      const date = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), d)
+      cells.push({ date, key: ymd(date) })
+    }
+    while (cells.length % 7 !== 0) cells.push({ date: null, key: null })
+    return cells
+  }, [monthCursor])
+
+  const dayItems = useMemo(() => {
+    if (!selectedDay) return []
+    return byDay.get(selectedDay) ?? []
+  }, [byDay, selectedDay])
+
   function applyShortcut(body: string) {
     const text = selected ? body.replace(/\{\{\s*nome\s*\}\}/gi, selected.nome) : body
     setMessage((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text))
@@ -226,7 +357,7 @@ export default function Suporte() {
         clientId: selected.id,
         message: message.trim(),
       })
-      showSuccess(`Mensagem enviada a ${selected.nome}.`)
+      showSuccess(`Mensagem enviada a ${selected.nome} (com pedido de feedback).`)
       setMessage('')
       setConfirmOpen(false)
       const st = await api.get<WhatsappStatus>('/api/whatsapp/status').catch(() => null)
@@ -243,6 +374,66 @@ export default function Suporte() {
     }
   }
 
+  function openSchedule(opts?: { clientId?: number; dueAt?: string }) {
+    setScheduleClientId(opts?.clientId ?? selectedId ?? '')
+    setScheduleDue(opts?.dueAt || tomorrowYmd())
+    setScheduleNote('')
+    setScheduleOpen(true)
+  }
+
+  async function saveSchedule() {
+    if (scheduleClientId === '') {
+      showWarning('Seleccione o cliente.')
+      return
+    }
+    if (!scheduleDue) {
+      showWarning('Indique a data do follow-up.')
+      return
+    }
+    setScheduleSaving(true)
+    try {
+      await api.post('/api/suporte/follow-ups', {
+        clientId: Number(scheduleClientId),
+        dueAt: scheduleDue,
+        note: scheduleNote.trim() || null,
+      })
+      showSuccess('Follow-up agendado.')
+      setScheduleOpen(false)
+      await loadDue()
+      if (tab === 'calendario') await loadMonth()
+      else {
+        setTab('calendario')
+        setSelectedDay(scheduleDue)
+      }
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao agendar follow-up')
+    } finally {
+      setScheduleSaving(false)
+    }
+  }
+
+  async function setFollowUpStatus(id: number, status: 'feito' | 'cancelado' | 'pendente') {
+    try {
+      await api.patch(`/api/suporte/follow-ups/${id}`, { status })
+      showSuccess(
+        status === 'feito'
+          ? 'Follow-up marcado como feito.'
+          : status === 'cancelado'
+            ? 'Follow-up cancelado.'
+            : 'Follow-up reaberto.'
+      )
+      await loadDue()
+      await loadMonth()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao actualizar follow-up')
+    }
+  }
+
+  const monthLabel = monthCursor.toLocaleDateString('pt-PT', {
+    month: 'long',
+    year: 'numeric',
+  })
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -252,7 +443,7 @@ export default function Suporte() {
             Suporte
           </h1>
           <p className="text-sm text-gray-400 mt-1">
-            Envio individual e exclusivo via WhatsApp — um cliente de cada vez.
+            WhatsApp individual, follow-ups e pedido de feedback em cada envio.
           </p>
         </div>
         <div className="flex flex-col items-stretch sm:items-end gap-2">
@@ -302,6 +493,29 @@ export default function Suporte() {
         </div>
       </div>
 
+      {dueItems.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            setTab('calendario')
+            const first = dueItems[0]
+            if (first) setSelectedDay(dayKeyFromIso(first.dueAt))
+          }}
+          className="w-full text-left rounded-md border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-100 hover:bg-amber-950/60 transition-colors"
+        >
+          <p className="font-medium">
+            {dueItems.length} follow-up{dueItems.length === 1 ? '' : 's'} para hoje / em atraso
+          </p>
+          <p className="text-amber-200/90 mt-1 text-xs">
+            {dueItems
+              .slice(0, 3)
+              .map((f) => f.client?.nome ?? `#${f.clientId}`)
+              .join(' · ')}
+            {dueItems.length > 3 ? ` · +${dueItems.length - 3}` : ''} — abrir calendário
+          </p>
+        </button>
+      ) : null}
+
       {!waStatus?.connected && waStatus?.configured !== false ? (
         <div className="rounded-md border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-100">
           <p className="font-medium">WhatsApp desligado na API (Railway)</p>
@@ -313,6 +527,39 @@ export default function Suporte() {
         </div>
       ) : null}
 
+      <div className="inline-flex rounded-md border border-netflix-border p-0.5 bg-netflix-panel/60">
+        <button
+          type="button"
+          onClick={() => setTab('mensagens')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+            tab === 'mensagens'
+              ? 'bg-white text-black'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          Mensagens
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('calendario')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+            tab === 'calendario'
+              ? 'bg-white text-black'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5" />
+          Calendário
+          {dueItems.length > 0 ? (
+            <span className="ml-0.5 inline-flex min-w-[1.1rem] justify-center rounded-full bg-amber-500/90 px-1 text-[10px] text-black">
+              {dueItems.length}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {tab === 'mensagens' ? (
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[28rem]">
         <div className="lg:col-span-2 rounded-md border border-netflix-border bg-netflix-card/80 flex flex-col overflow-hidden">
           <div className="p-3 border-b border-netflix-border space-y-2">
@@ -438,6 +685,14 @@ export default function Suporte() {
                       )}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => openSchedule({ clientId: selected.id })}
+                    className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-netflix-border text-xs text-gray-300 hover:bg-white/5 hover:text-white"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    Agendar follow-up
+                  </button>
                 </div>
               </div>
 
@@ -471,9 +726,21 @@ export default function Suporte() {
                     placeholder={`Olá ${selected.nome}, …`}
                     className={`${ROVE_FORM_INPUT_SM} flex-1 min-h-[10rem] resize-y`}
                   />
-                  <p className="text-[10px] text-gray-600 mt-1 text-right">
-                    {message.length}/{MAX_MESSAGE_LEN}
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-[11px] text-gray-400 select-none">
+                      <input
+                        type="checkbox"
+                        checked
+                        readOnly
+                        disabled
+                        className="rounded border-netflix-border"
+                      />
+                      Inclui pedido de feedback (sempre)
+                    </label>
+                    <p className="text-[10px] text-gray-600 text-right">
+                      {message.length}/{MAX_MESSAGE_LEN}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex justify-end gap-2 pt-1">
@@ -500,6 +767,194 @@ export default function Suporte() {
           )}
         </div>
       </div>
+      ) : (
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[28rem]">
+        <div className="lg:col-span-3 rounded-md border border-netflix-border bg-netflix-card/80 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setMonthCursor(
+                  (m) => new Date(m.getFullYear(), m.getMonth() - 1, 1)
+                )
+              }
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-netflix-border text-gray-300 hover:bg-white/5"
+              title="Mês anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <h2 className="text-sm font-semibold text-white capitalize">{monthLabel}</h2>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openSchedule()}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-netflix-border text-xs text-gray-300 hover:bg-white/5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Novo
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setMonthCursor(
+                    (m) => new Date(m.getFullYear(), m.getMonth() + 1, 1)
+                  )
+                }
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-netflix-border text-gray-300 hover:bg-white/5"
+                title="Mês seguinte"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-gray-500 uppercase tracking-wide">
+            {WEEKDAYS.map((w) => (
+              <div key={w} className="py-1">
+                {w}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {calendarCells.map((cell, idx) => {
+              if (!cell.date || !cell.key) {
+                return <div key={`e-${idx}`} className="min-h-[3.25rem] rounded-md" />
+              }
+              const items = byDay.get(cell.key) ?? []
+              const pending = items.filter((i) => i.status === 'pendente').length
+              const isSelected = selectedDay === cell.key
+              const isToday = cell.key === ymd(new Date())
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => setSelectedDay(cell.key)}
+                  className={`min-h-[3.25rem] rounded-md border p-1.5 text-left transition-colors ${
+                    isSelected
+                      ? 'border-primary-500 bg-primary-600/20'
+                      : 'border-netflix-border/60 hover:bg-white/5'
+                  } ${isToday ? 'ring-1 ring-sky-500/50' : ''}`}
+                >
+                  <span
+                    className={`text-xs font-medium ${
+                      isToday ? 'text-sky-300' : 'text-gray-300'
+                    }`}
+                  >
+                    {cell.date.getDate()}
+                  </span>
+                  {pending > 0 ? (
+                    <span className="mt-1 block truncate text-[10px] text-amber-300">
+                      {pending} pend.
+                    </span>
+                  ) : items.length > 0 ? (
+                    <span className="mt-1 block truncate text-[10px] text-gray-500">
+                      {items.length}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
+          {calLoading ? (
+            <p className="text-xs text-gray-500">A carregar follow-ups…</p>
+          ) : null}
+        </div>
+
+        <div className="lg:col-span-2 rounded-md border border-netflix-border bg-netflix-card/80 flex flex-col overflow-hidden">
+          <div className="p-3 border-b border-netflix-border">
+            <h3 className="text-sm font-medium text-white">
+              {selectedDay
+                ? `Follow-ups · ${formatDate(selectedDay + 'T12:00:00')}`
+                : 'Seleccione um dia'}
+            </h3>
+          </div>
+          <div className="flex-1 overflow-y-auto max-h-[28rem] p-3 space-y-2">
+            {!selectedDay ? (
+              <p className="text-sm text-gray-500">Clique num dia do calendário.</p>
+            ) : dayItems.length === 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-gray-500">Sem follow-ups neste dia.</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openSchedule({
+                      clientId: selectedId ?? undefined,
+                      dueAt: selectedDay,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-netflix-border text-xs text-gray-300 hover:bg-white/5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agendar neste dia
+                </button>
+              </div>
+            ) : (
+              dayItems.map((f) => (
+                <div
+                  key={f.id}
+                  className="rounded-md border border-netflix-border/80 bg-netflix-panel/40 p-2.5 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">
+                        {f.client?.nome ?? `Cliente #${f.clientId}`}
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        {f.client?.servico === 'netflix' ? 'Netflix' : 'IPTV'} ·{' '}
+                        <span
+                          className={
+                            f.status === 'pendente'
+                              ? 'text-amber-300'
+                              : f.status === 'feito'
+                                ? 'text-emerald-300'
+                                : 'text-gray-400'
+                          }
+                        >
+                          {f.status}
+                        </span>
+                      </p>
+                    </div>
+                    {f.status === 'pendente' ? (
+                      <div className="flex gap-1 shrink-0">
+                        <button
+                          type="button"
+                          title="Marcar feito"
+                          onClick={() => void setFollowUpStatus(f.id, 'feito')}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Cancelar"
+                          onClick={() => void setFollowUpStatus(f.id, 'cancelado')}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-500/40 text-red-300 hover:bg-red-500/20"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                  {f.note ? (
+                    <p className="text-xs text-gray-400 whitespace-pre-wrap">{f.note}</p>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(f.clientId)
+                      setTab('mensagens')
+                    }}
+                    className="text-[11px] text-primary-300 hover:text-primary-200"
+                  >
+                    Abrir em mensagens
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+      )}
 
       <FinanceiroConfirmModal
         open={confirmOpen}
@@ -518,7 +973,7 @@ export default function Suporte() {
             </>
           ) : undefined
         }
-        description="A mensagem será enviada pelo WhatsApp da Rove+ (com cabeçalho e rodapé automáticos)."
+        description="A mensagem será enviada pelo WhatsApp da Rove+ (com cabeçalho, rodapé e pedido de feedback)."
         detail={
           message.trim()
             ? message.trim().length > 160
@@ -530,6 +985,59 @@ export default function Suporte() {
         loading={sending}
         maxWidth="max-w-md"
       />
+
+      <FinanceiroConfirmModal
+        open={scheduleOpen}
+        onClose={() => !scheduleSaving && setScheduleOpen(false)}
+        onConfirm={saveSchedule}
+        icon={CalendarDays}
+        variant="primary"
+        title="Agendar follow-up"
+        description="Será avisado no dia (e enquanto estiver pendente/atrasado)."
+        confirmLabel="Agendar"
+        loading={scheduleSaving}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-3 text-left">
+          <div>
+            <RoveFormLabel required>Cliente</RoveFormLabel>
+            <RoveSelect
+              compact
+              required
+              value={scheduleClientId === '' ? '' : String(scheduleClientId)}
+              onChange={(e) =>
+                setScheduleClientId(e.target.value ? Number(e.target.value) : '')
+              }
+            >
+              <option value="">Seleccione…</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </RoveSelect>
+          </div>
+          <div>
+            <RoveFormLabel required>Data</RoveFormLabel>
+            <RoveDatePicker
+              compact
+              value={scheduleDue}
+              onChange={(v) => setScheduleDue(v || tomorrowYmd())}
+              placeholder="Data do follow-up"
+            />
+          </div>
+          <div>
+            <RoveFormLabel>Nota</RoveFormLabel>
+            <textarea
+              value={scheduleNote}
+              onChange={(e) => setScheduleNote(e.target.value.slice(0, 500))}
+              rows={3}
+              className={`${ROVE_FORM_INPUT_SM} resize-y`}
+              placeholder="Opcional — lembrete interno"
+            />
+          </div>
+        </div>
+      </FinanceiroConfirmModal>
     </div>
   )
 }

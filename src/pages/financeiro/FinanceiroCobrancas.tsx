@@ -30,7 +30,7 @@ export function FinanceiroCobrancas({
   servidorId?: number | null
   onChanged?: () => void
 }) {
-  const { showError, showSuccess } = useAlert()
+  const { showError, showSuccess, showWarning } = useAlert()
   const [filtro, setFiltro] = useState<CobrancaFiltro>(initialFiltro ?? 'vencidos')
   const [clients, setClients] = useState<ClienteFinanceiro[]>([])
   const [loading, setLoading] = useState(true)
@@ -85,8 +85,12 @@ export function FinanceiroCobrancas({
       if (clientRenovar.status === 'vencido') {
         await api.post(`/api/clients/${clientRenovar.id}/ativar`)
       }
-      await api.post(`/api/clients/${clientRenovar.id}/renovar`, { meses })
+      const result = await api.post<{ creditosWarning?: string }>(
+        `/api/clients/${clientRenovar.id}/renovar`,
+        { meses }
+      )
       showSuccess(`Renovação de ${meses} mês(es) registada para «${clientRenovar.nome}».`)
+      if (result?.creditosWarning) showWarning(result.creditosWarning)
       setClientRenovar(null)
       setRenovarMeses('')
       await load()
