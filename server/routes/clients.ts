@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma.js'
 import { authMiddleware, getRoleServicoFilter, canAccessServico, canManageClients } from '../middleware/auth.js'
 import type { AuthPayload } from '../middleware/auth.js'
 import { auditLog } from '../middleware/audit.js'
-import { sendWhatsAppMessage, templates } from '../services/whatsapp.js'
+import { sendWhatsAppMessage, sendWhatsAppMessageDetailed, templates } from '../services/whatsapp.js'
 import {
   notifyPanelUsers,
   notifyClientVencimento,
@@ -24,7 +24,8 @@ import { ensureClientTableColumns, ensureClientIptvAccountsTable, syncClientIptv
 import { ensureClientRoveId, ensureRoveIdsForClients } from '../lib/roveId.js'
 import { decryptField, encryptField } from '../lib/fieldCrypto.js'
 import { notifyPhPanel } from '../lib/notifyPh.js'
-import { debitarCreditosRenovacaoCliente } from '../lib/servidorCreditos.js'
+import { onClientCreated, onClientRenewed, onMarcarPago, onInscricaoPaga } from '../lib/financeService.js'
+import { MAX_PORTAL_ACCESS_BULK, sendClientPortalAccess } from '../lib/portalAccessSend.js'
 
 const router = Router()
 
@@ -346,7 +347,7 @@ router.post('/', auditLog('create_client', 'client'), async (req, res) => {
     await prisma.$executeRawUnsafe('UPDATE clients SET portal_first_login = true WHERE id = $1', client.id).catch(() => {})
     void sendWhatsAppMessage(
       client.whatsapp,
-      templates.areaClienteAtivada(client.nome, clientAreaUrl())
+      templates.areaClienteAtivada(client.nome, clientAreaUrl(), portalPlain, client.whatsapp)
     ).catch(() => {})
   }
   const msg = templates.clienteCadastrado(client.nome, dataFim.toLocaleDateString('pt-BR'))
@@ -362,6 +363,9 @@ router.post('/', auditLog('create_client', 'client'), async (req, res) => {
       `Inscrição Netflix pendente: ${client.nome} — plano ${client.plano}.`
     )
   }
+  void onClientCreated(client, user.userId).catch((e) => {
+    console.error('[clients] cobrança inicial:', e)
+  })
   let roveId: string | null = null
   try {
     roveId = await ensureClientRoveId(client.id)
@@ -476,7 +480,7 @@ router.patch('/:id', auditLog('update_client', 'client'), async (req, res) => {
   if (!hadPortalPin && hasPortalPin && body.portalPin != null && String(body.portalPin).trim() !== '') {
     void sendWhatsAppMessage(
       client.whatsapp,
-      templates.areaClienteAtivada(client.nome, clientAreaUrl())
+      templates.areaClienteAtivada(client.nome, clientAreaUrl(), String(body.portalPin).trim(), client.whatsapp)
     ).catch(() => {})
   }
   if (body.inscricaoPaga === true && existing.inscricaoPaga !== true) {
@@ -485,6 +489,9 @@ router.patch('/:id', auditLog('update_client', 'client'), async (req, res) => {
       templates.inscricaoConfirmada(client.nome, client.plano)
     ).catch(() => {})
     void notifyPanelUsers('financeiro', `Inscrição paga: ${client.nome} — plano ${client.plano}.`)
+    void onInscricaoPaga(client.id, user.userId).catch((e) => {
+      console.error('[clients] movimento inscrição:', e)
+    })
   }
   if (body.status === 'cancelado' && existing.status !== 'cancelado') {
     void sendWhatsAppMessage(client.whatsapp, templates.contaCancelada(client.nome)).catch(() => {})
@@ -543,39 +550,26 @@ router.post('/:id/renovar', auditLog('renew_client', 'client'), async (req, res)
   const mesesAdd = Number(meses) || (dias ? Math.max(1, Math.round(Number(dias) / 30)) : 1)
   const base = new Date(client.dataFim)
   const dataFim = adicionarMesesADataFim(base, mesesAdd)
-  await prisma.client.update({
-    where: { id },
-    data: {
-      dataFim,
-      valor: valor != null ? Number(valor) : client.valor,
-      status: 'ativo',
-      whatsappNotificadoVencimentoAt: null,
-    },
+  const charge = await onClientRenewed({
+    clientId: id,
+    meses: mesesAdd,
+    periodoInicio: base,
+    periodoFim: dataFim,
+    valorMensal: valor != null ? Number(valor) : undefined,
+    userId: user.userId,
   })
-  const creditosResult =
-    client.servico === 'iptv'
-      ? await debitarCreditosRenovacaoCliente(id, mesesAdd).catch((e) => {
-          console.error('[clients] debitarCreditosRenovacaoCliente:', e)
-          return { gastos: [], warning: null as string | null }
-        })
-      : { gastos: [], warning: null as string | null }
   const updated = await prisma.client.findUnique({ where: { id }, include: { sala: true } })
   if (!updated) return res.status(404).json({ error: 'Cliente não encontrado' })
-  const fimStr = dataFim.toLocaleDateString('pt-BR')
-  const msg = templates.renovado(client.nome, fimStr)
-  void sendWhatsAppMessage(client.whatsapp, msg).catch(() => {})
-  void notifyPhPanel({
-    event: 'renovar',
-    clientId: id,
-    clientName: updated.nome,
-    amount: Number(updated.valor),
-    servico: String(updated.servico),
-  })
+  void notifyPanelUsers(
+    'financeiro',
+    `Renovação pendente de pagamento: ${updated.nome} — ${mesesAdd} mês(es). A validade actualiza após confirmação do pagamento.`
+  )
   res.json({
     ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
     areaClienteAtiva: !!updated.portalPinHash,
-    creditosGastos: creditosResult.gastos.length > 0 ? creditosResult.gastos : undefined,
-    creditosWarning: creditosResult.warning || undefined,
+    cobrancaId: charge?.id,
+    dataFimPrevista: dataFim,
+    aguardaPagamento: true,
   })
 })
 
@@ -586,15 +580,21 @@ router.post('/:id/marcar-pago', auditLog('mark_paid_client', 'client'), async (r
   if (!client) return res.status(404).json({ error: 'Cliente não encontrado' })
   if (!canAccessServico(user.role, client.servico)) return res.status(403).json({ error: 'Sem acesso a este cliente' })
   if (client.status === 'vencido') return res.status(400).json({ error: 'Cliente vencido. Use Ativar para reativar.' })
-  const { dataFim } = req.body
-  const updated = await prisma.client.update({
-    where: { id },
-    data: {
-      dataFim: dataFim ? new Date(dataFim) : client.dataFim,
-      status: 'ativo',
-      whatsappNotificadoVencimentoAt: null,
-    },
-  })
+  const { valor, metodo, referencia } = req.body
+  try {
+    await onMarcarPago({
+      clientId: id,
+      valor: valor != null ? Number(valor) : undefined,
+      metodo,
+      referencia: referencia != null ? String(referencia) : null,
+      userId: user.userId,
+    })
+  } catch (e) {
+    console.error('[clients] pagamento marcar-pago:', e)
+    return res.status(400).json({ error: e instanceof Error ? e.message : 'Erro ao registar pagamento' })
+  }
+  const updated = await prisma.client.findUnique({ where: { id }, include: { sala: true } })
+  if (!updated) return res.status(404).json({ error: 'Cliente não encontrado' })
   const fimStr = new Date(updated.dataFim).toLocaleDateString('pt-BR')
   const msgPago = templates.pagamentoRegistado(updated.nome, fimStr)
   void sendWhatsAppMessage(updated.whatsapp, msgPago).catch(() => {})
@@ -653,6 +653,106 @@ function proximoDia11(): Date {
   if (hoje <= dia11) return dia11
   return new Date(hoje.getFullYear(), hoje.getMonth() + 1, 11)
 }
+
+router.post('/enviar-acesso-area-bulk', auditLog('send_client_portal_access_bulk', 'client'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  const rawIds: unknown[] = Array.isArray(req.body?.clientIds) ? req.body.clientIds : []
+  const ids = [
+    ...new Set(
+      rawIds
+        .map((x) => Number(x))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    ),
+  ]
+  if (ids.length === 0) {
+    return res.status(400).json({ error: 'Seleccione pelo menos um cliente' })
+  }
+  if (ids.length > MAX_PORTAL_ACCESS_BULK) {
+    return res.status(400).json({
+      error: `Máximo de ${MAX_PORTAL_ACCESS_BULK} destinatários por envio`,
+    })
+  }
+  const found = await prisma.client.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      nome: true,
+      whatsapp: true,
+      servico: true,
+      status: true,
+      portalPinHash: true,
+    },
+  })
+  const clients = found.filter((c) => canAccessServico(user.role, c.servico))
+  if (clients.length === 0) {
+    return res.status(400).json({ error: 'Nenhum destinatário válido' })
+  }
+
+  const results: Array<{ clientId: number; nome: string; ok: boolean; error?: string }> = []
+  let sent = 0
+  let failed = 0
+  for (const client of clients) {
+    const r = await sendClientPortalAccess(client)
+    if (r.ok) {
+      sent++
+      results.push({ clientId: client.id, nome: client.nome, ok: true })
+    } else {
+      failed++
+      results.push({ clientId: client.id, nome: client.nome, ok: false, error: r.error })
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+
+  res.json({
+    ok: failed === 0,
+    total: clients.length,
+    sent,
+    failed,
+    results,
+  })
+})
+
+router.post('/:id/enviar-acesso-area', auditLog('send_client_portal_access', 'client'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  const id = Number(req.params.id)
+  const existing = await prisma.client.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Cliente não encontrado' })
+  if (!canAccessServico(user.role, existing.servico)) return res.status(403).json({ error: 'Sem acesso a este cliente' })
+  const result = await sendClientPortalAccess(existing)
+  if (!result.ok) {
+    return res.status(result.status).json({ error: result.error })
+  }
+  res.json({ ok: true })
+})
+
+router.post('/:id/avisar-vencimento', auditLog('notify_expired_client', 'client'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  const id = Number(req.params.id)
+  const existing = await prisma.client.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Cliente não encontrado' })
+  if (!canAccessServico(user.role, existing.servico)) return res.status(403).json({ error: 'Sem acesso a este cliente' })
+  if (existing.status !== 'vencido') {
+    return res.status(400).json({ error: 'Só é possível avisar clientes vencidos.' })
+  }
+  if (!existing.whatsapp?.trim()) {
+    return res.status(400).json({ error: 'Este cliente não tem WhatsApp.' })
+  }
+  const fimStr = formatDateBr(existing.dataFim)
+  const result = await sendWhatsAppMessageDetailed(
+    existing.whatsapp,
+    templates.periodoVencido(existing.nome, fimStr)
+  )
+  if (!result.ok) {
+    return res.status(503).json({
+      error: 'Não foi possível enviar a mensagem WhatsApp. Verifique se o WhatsApp está ligado.',
+    })
+  }
+  await prisma.client.update({
+    where: { id },
+    data: { whatsappNotificadoVencimentoAt: new Date() },
+  })
+  res.json({ ok: true, sent: true })
+})
 
 router.post('/:id/ativar', auditLog('activate_client', 'client'), async (req, res) => {
   const user = (req as unknown as { user: AuthPayload }).user

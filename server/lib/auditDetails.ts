@@ -235,6 +235,7 @@ export async function buildAuditDetails(
         res?.nome ? `Servidor "${res.nome}"` : body.nome ? `Servidor "${body.nome}"` : 'Novo servidor',
         body.tipo ? `tipo ${body.tipo}` : res?.tipo ? `tipo ${res.tipo}` : null,
         body.mensalidade != null ? fmtMoney(body.mensalidade) : null,
+        body.valorCredito != null ? `${fmtMoney(body.valorCredito)}/crédito` : null,
       ])
 
     case 'update_servidor': {
@@ -244,12 +245,25 @@ export async function buildAuditDetails(
       if (body.status && before?.status) parts.push(`estado: ${before.status} → ${body.status}`)
       if (body.mensalidade !== undefined) parts.push(`mensalidade: ${fmtMoney(body.mensalidade)}`)
       if (body.dataPagamento) parts.push(`data pagamento: ${fmtDate(body.dataPagamento)}`)
+      if (body.valorCredito !== undefined) parts.push(`valor por crédito: ${fmtMoney(body.valorCredito)}`)
+      if (body.creditos !== undefined) parts.push(`créditos: ${body.creditos}`)
       return parts.length ? `"${nome}" — ${parts.join('; ')}` : `"${nome}" atualizado`
     }
 
     case 'suspend_servidor': {
       const snap = before ?? (entityId ? await loadEntitySnapshot('servidor', entityId) : null)
       return `Servidor "${snap?.nome ?? '—'}" passou a offline`
+    }
+
+    case 'add_servidor_creditos': {
+      const snap = before ?? (entityId ? await loadEntitySnapshot('servidor', entityId) : null)
+      const nome = String(res?.nome ?? snap?.nome ?? 'Servidor')
+      const qtd = Number(body.creditos) || 0
+      const saldo = res?.creditos != null ? Number(res.creditos) : null
+      return joinParts([
+        `"${nome}": +${qtd} crédito(s)`,
+        saldo != null ? `saldo ${saldo}` : null,
+      ])
     }
 
     case 'pay_servidor_month': {
@@ -422,6 +436,7 @@ export async function prefetchAuditBefore(
     action === 'renew_client' ||
     action === 'mark_paid_client' ||
     action === 'pay_servidor_month' ||
+    action === 'add_servidor_creditos' ||
     action === 'pay_sala_month'
   if (!needsBefore) return null
   return loadEntitySnapshot(entity, id)

@@ -7,7 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Identidade Plural: preto / branco / neutros
+        // Identidade Plural: preto / branco; laranja = terciária
         primary: {
           50: '#fafafa',
           100: '#f5f5f5',
@@ -42,16 +42,16 @@ export default {
           900: '#171717',
         },
         accent: {
-          50: '#fafafa',
-          100: '#f5f5f5',
-          200: '#e5e5e5',
-          300: '#d4d4d4',
-          400: '#a3a3a3',
-          500: '#f5f5f5',
-          600: '#ffffff',
-          700: '#e5e5e5',
-          800: '#0a0a0a',
-          900: '#000000',
+          50: '#fff7ed',
+          100: '#ffedd5',
+          200: '#fed7aa',
+          300: '#fdba74',
+          400: '#fb923c',
+          500: '#f97316',
+          600: '#ea580c',
+          700: '#c2410c',
+          800: '#9a3412',
+          900: '#7c2d12',
         },
       },
       fontFamily: {

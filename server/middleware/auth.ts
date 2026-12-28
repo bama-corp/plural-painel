@@ -63,7 +63,7 @@ export function canManageServidores(role: string): boolean {
   return role === 'admin' || role === 'geral' || role === 'iptv' || role === 'suporte'
 }
 
-/** Editar mensalidade / data pagamento (ex.: aba Custos no Financeiro). */
+/** Editar mensalidade / data pagamento / valor por crédito (ex.: aba Custos no Financeiro). */
 export function canEditServidorCustos(role: string): boolean {
   return canManageServidores(role) || role === 'financeiro'
 }

@@ -1,8 +1,9 @@
 import { Router } from 'express'
 import { prisma } from '../lib/prisma.js'
-import { authMiddleware, getRoleServicoFilter, canAccessServidores, canAccessSalas } from '../middleware/auth.js'
+import { authMiddleware, getRoleServicoFilter, canAccessServidores, canAccessSalas, canAccessFinanceiro } from '../middleware/auth.js'
 import type { AuthPayload } from '../middleware/auth.js'
 import { markExpiredClientsStatus, notifyPendingVencidosWhatsApp } from '../lib/whatsappNotify.js'
+import { activeClientsCountSelect } from '../lib/activeClients.js'
 
 const router = Router()
 
@@ -20,7 +21,7 @@ router.get('/', async (req, res) => {
   })
 
 
-  const clientWhereBase = { status: 'ativo' as const }
+  const clientWhereBase = { status: 'ativo' as const, dataFim: { gte: today } }
   const clientWhereNetflix = { ...clientWhereBase, servico: 'netflix' }
   const clientWhereIptv = { ...clientWhereBase, servico: 'iptv' }
   const vencendoWhere = {
@@ -81,7 +82,7 @@ router.get('/', async (req, res) => {
         id: true,
         nome: true,
         status: true,
-        _count: { select: { clients: true } },
+        _count: { select: activeClientsCountSelect() },
       },
     }) : [],
     prisma.client.count({
@@ -132,14 +133,14 @@ router.get('/', async (req, res) => {
           select: {
             id: true,
             nome: true,
-            _count: { select: { clients: true } },
+            _count: { select: activeClientsCountSelect() },
           },
         })
       : [],
     canAccessServidores(user.role)
       ? prisma
           .$queryRawUnsafe<Array<{ total: number | string }>>(
-            `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal'`
+            `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal' AND creditos_infinitos = true`
           )
           .then((r) => Number(r[0]?.total ?? 0))
           .catch(() => 0)
@@ -227,7 +228,7 @@ router.get('/', async (req, res) => {
   const valorVencidoNetflixVal = Math.round(valorVencidoNetflix * 100) / 100
   const valorVencidoIptvVal = Math.round(valorVencidoIptv * 100) / 100
 
-  res.json({
+  const payload = {
     totalNetflix: roleFilter === 'iptv' ? 0 : totalNetflix,
     totalIptv: roleFilter === 'netflix' ? 0 : totalIptv,
     totalClientes: totalNetflix + totalIptv,
@@ -280,7 +281,33 @@ router.get('/', async (req, res) => {
     custoSalasNetflix: custoSalasNetflixVal,
     lucroEstimado: lucroEstimadoVal,
     totalSalasAtivas: totalSalasAtivas ?? 0,
-  })
+  }
+
+  if (!canAccessFinanceiro(user.role)) {
+    const hidden = [
+      'receitaMes',
+      'receitaMesNetflix',
+      'receitaMesIptv',
+      'receitaMesAnterior',
+      'variacaoReceita',
+      'receitaMensalProjetada',
+      'receitaMensalProjetadaNetflix',
+      'receitaMensalProjetadaIptv',
+      'valorVencidoNetflix',
+      'valorVencidoIptv',
+      'valorVencidoTotal',
+      'receitaPorServidor',
+      'receitaUltimosMeses',
+      'custoServidoresIptv',
+      'custoSalasNetflix',
+      'lucroEstimado',
+    ] as const
+    for (const key of hidden) {
+      delete (payload as Record<string, unknown>)[key]
+    }
+  }
+
+  res.json(payload)
 })
 
 export default router

@@ -8,13 +8,17 @@ import {
   notifyPanelUsers,
   notifyServidorClients,
   formatDateBr,
+  markExpiredClientsStatus,
 } from '../lib/whatsappNotify.js'
+import { activeClientsCountSelect } from '../lib/activeClients.js'
 import {
+  adicionarCreditosServidor,
   ensureServidorCreditosColumns,
   loadServidorCreditos,
   loadServidorCreditosMap,
   saveServidorCreditos,
 } from '../lib/servidorCreditos.js'
+import { recordServerPayment, recordCreditPurchase } from '../lib/financeService.js'
 
 const router = Router()
 
@@ -45,6 +49,13 @@ function parseCreditos(raw: unknown, fallback = 0): number {
   return Math.trunc(n)
 }
 
+function parseValorCredito(raw: unknown): number | null {
+  if (raw == null || raw === '') return null
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.round(n * 100) / 100
+}
+
 function addMonthsKeepingDay(base: Date, months: number): Date {
   const d = new Date(base)
   d.setHours(0, 0, 0, 0)
@@ -60,10 +71,11 @@ router.get('/', async (req, res) => {
   const user = (req as unknown as { user: AuthPayload }).user
   if (!canAccessServidores(user.role)) return res.status(403).json({ error: 'Sem acesso a servidores' })
   await ensureServidorPagamentoColumns().catch(() => {})
+  await markExpiredClientsStatus().catch(() => {})
   const list = await prisma.servidor.findMany({
     orderBy: { nome: 'asc' },
     include: {
-      _count: { select: { clients: true } },
+      _count: { select: activeClientsCountSelect() },
       servidor: { select: { id: true, nome: true } },
     },
   })
@@ -87,6 +99,7 @@ router.get('/', async (req, res) => {
         dataPagamento: pay?.data_pagamento ?? null,
         creditosInfinitos: cred?.creditosInfinitos ?? true,
         creditos: cred?.creditos ?? 0,
+        valorCredito: cred?.valorCredito ?? null,
       }
     })
   )
@@ -103,6 +116,7 @@ router.get('/:id', async (req, res) => {
   const cred = await loadServidorCreditos(s.id).catch(() => ({
     creditosInfinitos: true,
     creditos: 0,
+    valorCredito: null,
   }))
   res.json({ ...s, ...cred })
 })
@@ -110,11 +124,12 @@ router.get('/:id', async (req, res) => {
 router.post('/', auditLog('create_servidor', 'servidor'), async (req, res) => {
   const user = (req as unknown as { user: AuthPayload }).user
   if (!canManageServidores(user.role)) return res.status(403).json({ error: 'Sem permissão para criar servidores' })
-  const { nome, tipo, status, servidorId, mensalidade, dataPagamento, creditosInfinitos, creditos } =
+  const { nome, tipo, status, servidorId, mensalidade, dataPagamento, creditosInfinitos, creditos, valorCredito } =
     req.body
   await ensureServidorPagamentoColumns().catch(() => {})
   const infinito = parseCreditosInfinitos(creditosInfinitos, true)
   const saldo = infinito ? 0 : parseCreditos(creditos, 0)
+  const precoCredito = infinito ? null : parseValorCredito(valorCredito)
   const data: Record<string, unknown> = {
     nome: nome || 'Novo servidor',
     tipo: tipo || 'principal',
@@ -123,8 +138,8 @@ router.post('/', auditLog('create_servidor', 'servidor'), async (req, res) => {
   if (tipo === 'secundario' && servidorId) data.servidorId = Number(servidorId)
   else if (tipo !== 'secundario') data.servidorId = null
   const servidor = await prisma.servidor.create({ data: data as never })
-  await saveServidorCreditos(servidor.id, infinito, saldo).catch(() => {})
-  if (tipo === 'principal' && (mensalidade !== undefined || dataPagamento !== undefined)) {
+  await saveServidorCreditos(servidor.id, infinito, saldo, precoCredito).catch(() => {})
+  if (infinito && tipo === 'principal' && (mensalidade !== undefined || dataPagamento !== undefined)) {
     await prisma.$executeRawUnsafe(
       'UPDATE servidores SET mensalidade = $1, data_pagamento = $2 WHERE id = $3',
       mensalidade != null && mensalidade !== '' ? Number(mensalidade) : null,
@@ -142,6 +157,7 @@ router.post('/', auditLog('create_servidor', 'servidor'), async (req, res) => {
     dataPagamento: pay?.data_pagamento ?? null,
     creditosInfinitos: infinito,
     creditos: saldo,
+    valorCredito: precoCredito,
   })
   void notifyPanelUsers('servidores', `Novo servidor IPTV: "${servidor.nome}" (${servidor.tipo}).`)
 })
@@ -151,12 +167,13 @@ router.patch('/:id', auditLog('update_servidor', 'servidor'), async (req, res) =
   const id = Number(req.params.id)
   const existing = await prisma.servidor.findUnique({ where: { id } })
   if (!existing) return res.status(404).json({ error: 'Servidor não encontrado' })
-  const { nome, tipo, status, servidorId, mensalidade, dataPagamento, creditosInfinitos, creditos } =
+  const { nome, tipo, status, servidorId, mensalidade, dataPagamento, creditosInfinitos, creditos, valorCredito } =
     req.body
   const wantsCreditos = creditosInfinitos !== undefined || creditos !== undefined
   const wantsGestao =
     nome != null || tipo != null || status != null || servidorId != null || wantsCreditos
-  const wantsCustos = mensalidade !== undefined || dataPagamento !== undefined
+  const wantsCustos =
+    mensalidade !== undefined || dataPagamento !== undefined || valorCredito !== undefined
   if (wantsGestao && !canManageServidores(user.role)) {
     return res.status(403).json({ error: 'Sem permissão para editar servidores' })
   }
@@ -182,6 +199,7 @@ router.patch('/:id', auditLog('update_servidor', 'servidor'), async (req, res) =
   let cred = await loadServidorCreditos(id).catch(() => ({
     creditosInfinitos: true,
     creditos: 0,
+    valorCredito: null as number | null,
   }))
   if (wantsCreditos && canManageServidores(user.role)) {
     const infinito =
@@ -190,16 +208,23 @@ router.patch('/:id', auditLog('update_servidor', 'servidor'), async (req, res) =
         : cred.creditosInfinitos
     const saldo =
       creditos !== undefined ? parseCreditos(creditos, cred.creditos) : cred.creditos
-    await saveServidorCreditos(id, infinito, saldo).catch(() => {})
-    cred = { creditosInfinitos: infinito, creditos: saldo }
+    await saveServidorCreditos(id, infinito, infinito ? 0 : saldo).catch(() => {})
+    cred = { ...cred, creditosInfinitos: infinito, creditos: infinito ? 0 : saldo }
   }
   if (wantsCustos && canEditServidorCustos(user.role)) {
-    await prisma.$executeRawUnsafe(
-      'UPDATE servidores SET mensalidade = $1, data_pagamento = $2 WHERE id = $3',
-      mensalidade != null && mensalidade !== '' ? Number(mensalidade) : null,
-      dataPagamento ? new Date(dataPagamento) : null,
-      id
-    ).catch(() => {})
+    if (!cred.creditosInfinitos) {
+      const preco =
+        valorCredito !== undefined ? parseValorCredito(valorCredito) : cred.valorCredito
+      await saveServidorCreditos(id, false, cred.creditos, preco).catch(() => {})
+      cred = { ...cred, valorCredito: preco }
+    } else {
+      await prisma.$executeRawUnsafe(
+        'UPDATE servidores SET mensalidade = $1, data_pagamento = $2 WHERE id = $3',
+        mensalidade != null && mensalidade !== '' ? Number(mensalidade) : null,
+        dataPagamento ? new Date(dataPagamento) : null,
+        id
+      ).catch(() => {})
+    }
   }
   const pay = await prisma.$queryRawUnsafe<Array<{ mensalidade: number | null; data_pagamento: Date | null }>>(
     'SELECT mensalidade, data_pagamento FROM servidores WHERE id = $1',
@@ -210,6 +235,7 @@ router.patch('/:id', auditLog('update_servidor', 'servidor'), async (req, res) =
     mensalidade: pay?.mensalidade != null ? Number(pay.mensalidade) : null,
     dataPagamento: pay?.data_pagamento ?? null,
     ...cred,
+    valorCredito: cred.valorCredito,
   })
   if (status != null && status !== existing.status && (status === 'offline' || status === 'instável')) {
     void notifyPanelUsers(
@@ -232,6 +258,16 @@ router.post('/:id/pagar-mes-principal', auditLog('pay_servidor_month', 'servidor
     return res.status(400).json({ error: 'Pagamento disponível apenas para servidores principais.' })
   }
   await ensureServidorPagamentoColumns().catch(() => {})
+  const credPay = await loadServidorCreditos(id).catch(() => ({
+    creditosInfinitos: true,
+    creditos: 0,
+    valorCredito: null,
+  }))
+  if (!credPay.creditosInfinitos) {
+    return res.status(400).json({
+      error: 'Servidores limitados são geridos por créditos, não por data de pagamento.',
+    })
+  }
   const pay = await prisma.$queryRawUnsafe<Array<{ data_pagamento: Date | null }>>(
     'SELECT data_pagamento FROM servidores WHERE id = $1',
     id
@@ -241,6 +277,9 @@ router.post('/:id/pagar-mes-principal', auditLog('pay_servidor_month', 'servidor
   const base = pay?.data_pagamento ? new Date(pay.data_pagamento) : new Date()
   const next = addMonthsKeepingDay(base, mesesAdd)
   await prisma.$executeRawUnsafe('UPDATE servidores SET data_pagamento = $1 WHERE id = $2', next, id)
+  void recordServerPayment({ servidorId: id, meses: mesesAdd, userId: user.userId }).catch((e) => {
+    console.error('[servidores] movimento pagamento:', e)
+  })
   const updated = await prisma.$queryRawUnsafe<Array<{ mensalidade: number | null; data_pagamento: Date | null }>>(
     'SELECT mensalidade, data_pagamento FROM servidores WHERE id = $1',
     id
@@ -258,6 +297,55 @@ router.post('/:id/pagar-mes-principal', auditLog('pay_servidor_month', 'servidor
     ['servidores', 'financeiro'],
     `Pagamento servidor registado: "${existing.nome}" — próximo pagamento ${fimStr}.`
   )
+})
+
+router.post('/:id/adicionar-creditos', auditLog('add_servidor_creditos', 'servidor'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageServidores(user.role) && !canEditServidorCustos(user.role)) {
+    return res.status(403).json({ error: 'Sem permissão para adicionar créditos' })
+  }
+  const id = Number(req.params.id)
+  const existing = await prisma.servidor.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Servidor não encontrado' })
+  const quantidadeRaw = Number(req.body?.creditos)
+  const quantidade = Number.isFinite(quantidadeRaw) ? Math.trunc(quantidadeRaw) : 0
+  if (quantidade < 1) {
+    return res.status(400).json({ error: 'Indique quantos créditos deseja adicionar.' })
+  }
+  try {
+    const antes = await loadServidorCreditos(id)
+    const cred = await adicionarCreditosServidor(id, quantidade)
+    const custoUnitario =
+      req.body?.custoUnitario != null
+        ? Number(req.body.custoUnitario)
+        : req.body?.valorTotal != null
+          ? Number(req.body.valorTotal) / quantidade
+          : cred.valorCredito
+    void recordCreditPurchase({
+      servidorId: id,
+      quantidade,
+      custoUnitario,
+      saldoAntes: antes.creditos,
+      userId: user.userId,
+    }).catch((e) => {
+      console.error('[servidores] compra créditos:', e)
+    })
+    res.json({
+      id: existing.id,
+      nome: existing.nome,
+      tipo: existing.tipo,
+      status: existing.status,
+      ...cred,
+    })
+    const total =
+      cred.valorCredito != null ? ` · ${(quantidade * cred.valorCredito).toFixed(2)} kz` : ''
+    void notifyPanelUsers(
+      ['servidores', 'financeiro'],
+      `Créditos adicionados: "${existing.nome}" — +${quantidade} crédito(s)${total}. Saldo ${cred.creditos}.`
+    )
+  } catch (e) {
+    return res.status(400).json({ error: e instanceof Error ? e.message : 'Erro ao adicionar créditos' })
+  }
 })
 
 router.post('/:id/suspender', auditLog('suspend_servidor', 'servidor'), async (req, res) => {

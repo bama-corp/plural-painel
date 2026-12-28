@@ -9,8 +9,6 @@ import { LoginThemeSwapButton } from '../components/LoginThemeSwap'
 
 const fieldShadow =
   'border-0 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_0_0_1px_rgba(0,0,0,0.06)] focus:shadow-[0_1px_3px_rgba(0,0,0,0.06),0_0_0_1.5px_rgba(0,0,0,0.18)]'
-const btnShadow =
-  'shadow-[0_1px_2px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_4px_rgba(0,0,0,0.14),0_8px_20px_rgba(0,0,0,0.12)]'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -66,10 +64,11 @@ export default function Login() {
           />
 
           <div className="relative rounded-md bg-[#fafafa] px-7 py-9 sm:px-9 sm:py-10">
-            <h1 className="text-[1.75rem] sm:text-[2rem] font-bold tracking-tight text-black leading-tight">
+            <p className="mb-4 font-mono text-sm tracking-widest text-accent-600">_ painel</p>
+            <h1 className="text-[1.85rem] sm:text-[2.15rem] font-extrabold tracking-[-0.03em] text-black leading-[1.05]">
               Bem-vindo ao Plural
             </h1>
-            <p className="mt-2 text-[15px] text-neutral-500 leading-snug">
+            <p className="mt-3 text-[15px] text-neutral-500 leading-relaxed">
               Gestão de clientes, servidores e renovações num só painel.
             </p>
 
@@ -121,7 +120,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-md bg-black px-4 py-2.5 text-[15px] font-medium text-white transition-all hover:bg-neutral-800 disabled:opacity-50 ${btnShadow}`}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-sm bg-black px-4 py-3 text-sm font-semibold tracking-wide text-white transition-colors hover:bg-neutral-800 disabled:opacity-50"
               >
                 {loading ? 'A entrar...' : 'Continuar'}
                 {!loading && <ArrowRight className="h-4 w-4" aria-hidden />}

@@ -32,7 +32,7 @@ export function RoveWhatsappLink({
       href={`https://wa.me/${digits}`}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center gap-1.5 text-primary-400 hover:text-primary-300 hover:underline ${compact ? 'text-xs' : 'text-sm'} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-primary-400 hover:text-primary-300 hover:underline ${compact ? 'text-xs' : 'text-sm'} ${className}`.trim()}
     >
       <Phone className="w-3.5 h-3.5 shrink-0" />
       {trimmed}

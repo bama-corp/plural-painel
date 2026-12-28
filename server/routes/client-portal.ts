@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { prisma } from '../lib/prisma.js'
 import { normalizeClientWhatsappKey, sendWhatsAppMessage, formatClientMessage } from '../services/whatsapp.js'
+import { tratamentoNome } from '../lib/tratamento.js'
 import { notifyIndicacaoCreated } from '../lib/whatsappNotify.js'
 import { clientPortalMiddleware, type ClientPortalJwtPayload } from '../middleware/clientPortalAuth.js'
 import { setPortalPinPlainInDb } from '../lib/portalPinPlain.js'
@@ -109,10 +110,15 @@ router.post('/recover-pin', clientPortalRecoverRateLimit, async (req, res) => {
     const tempPin = generateTemporaryPortalPin()
     const msg = formatClientMessage(
       [
-        `Olá ${client.nome}!`,
-        'Recebemos um pedido de recuperação do PIN da sua área cliente Rove+.',
-        `PIN temporário: ${tempPin}`,
-        'Por segurança, entre e altere o PIN no primeiro acesso (mín. 6 caracteres).',
+        `Olá, ${tratamentoNome(client.nome)}.`,
+        '',
+        '*Recuperação do PIN*',
+        'Recebemos um pedido para recuperar o PIN da sua área cliente Rove+.',
+        `PIN temporário: *${tempPin}*`,
+        '',
+        '*Próximo passo*',
+        'Entre na área cliente e altere o PIN no primeiro acesso (mínimo 6 caracteres).',
+        'Se não pediu esta recuperação, responda a esta mensagem.',
       ].join('\n')
     )
     const sent = await sendWhatsAppMessage(client.whatsapp, msg).catch(() => false)

@@ -27,7 +27,7 @@ Authorization: Bearer <PH_API_KEY>
    ```env
    PH_API_KEY="a_tua_chave"
    # URL do API PH (webhook após marcar-pago / renovar / …)
-   PH_PANEL_URL="http://localhost:8787"
+   PH_PANEL_URL="http://localhost:8788"
    ```
 3. Em produção (Vercel → Environment Variables):
    - `PH_API_KEY` = a mesma chave
@@ -56,7 +56,7 @@ Em local:
 PLURAL_API_URL="http://localhost:3001"
 PLURAL_API_KEY="a_mesma_chave"
 VITE_PLURAL_APP_URL="http://localhost:5174"
-PH_PANEL_URL no Plural = "http://localhost:8787"
+PH_PANEL_URL no Plural = "http://localhost:8788"
 ```
 
 ## Rotas Plural → leitura PH
@@ -146,9 +146,10 @@ npm run test:ph-api
 curl -sS -H "Authorization: Bearer SUA_CHAVE" http://localhost:3001/api/ph/health
 curl -sS -H "Authorization: Bearer SUA_CHAVE" http://localhost:3001/api/ph/summary
 
-# PH (dev-api :8787)
-curl -sS http://localhost:8787/api/plural/status
+# PH (dev-api :8788)
+curl -sS http://localhost:8788/api/plural/status
 curl -sS -X POST -H "Authorization: Bearer SUA_CHAVE" \
   -H "Content-Type: application/json" \
-  -d '{"event":"sync"}' http://localhost:8787/api/plural/hook
+  -d '{"event":"marcar-pago","clientId":12,"clientName":"Maria","amount":5000}' \
+  http://localhost:8788/api/plural/hook
 ```

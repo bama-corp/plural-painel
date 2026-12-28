@@ -4,8 +4,10 @@ import { authMiddleware, canAccessSalas, canManageSalas, canEditSalaCustos } fro
 import type { AuthPayload } from '../middleware/auth.js'
 import { auditLog } from '../middleware/audit.js'
 import { templates } from '../services/whatsapp.js'
-import { notifyPanelUsers, notifySalaClients, formatDateBr } from '../lib/whatsappNotify.js'
+import { notifyPanelUsers, notifySalaClients, formatDateBr, markExpiredClientsStatus } from '../lib/whatsappNotify.js'
+import { activeClientsCountSelect } from '../lib/activeClients.js'
 import { decryptField, encryptField } from '../lib/fieldCrypto.js'
+import { recordSalaPayment, readyFinance } from '../lib/financeService.js'
 
 const router = Router()
 
@@ -46,10 +48,22 @@ router.get('/', async (req, res) => {
   const user = (req as unknown as { user: AuthPayload }).user
   if (!canAccessSalas(user.role)) return res.status(403).json({ error: 'Sem acesso a salas' })
   await ensureSalaStatusColumn().catch(() => {})
-  const list = await prisma.sala.findMany({
-    orderBy: { nome: 'asc' },
-    include: { _count: { select: { clients: true } } },
-  })
+  await readyFinance().catch(() => {})
+  await markExpiredClientsStatus().catch(() => {})
+  const [list, linkedCounts] = await Promise.all([
+    prisma.sala.findMany({
+      orderBy: { nome: 'asc' },
+      include: { _count: { select: activeClientsCountSelect() } },
+    }),
+    prisma.client.groupBy({
+      by: ['salaId'],
+      where: { salaId: { not: null } },
+      _count: { _all: true },
+    }),
+  ])
+  const linkedMap = Object.fromEntries(
+    linkedCounts.filter((r) => r.salaId != null).map((r) => [r.salaId as number, r._count._all])
+  )
   let statusMap: Record<number, string> = {}
   try {
     const withStatus = await prisma.$queryRawUnsafe<Array<{ id: number; status: string }>>(
@@ -64,8 +78,10 @@ router.get('/', async (req, res) => {
       const { _count, ...rest } = s
       return {
         ...stripSalaSenha(rest),
+        custoMensal: rest.custoMensal != null ? Number(rest.custoMensal) : null,
         status: statusMap[s.id] ?? 'ativo',
         totalClientes: _count.clients,
+        totalClientesVinculados: linkedMap[s.id] ?? 0,
       }
     })
   )
@@ -188,6 +204,9 @@ router.post('/:id/pagar-mes', auditLog('pay_sala_month', 'sala'), async (req, re
     where: { id },
     data: { dataFim: nextMonth },
   })
+  void recordSalaPayment({ salaId: id, userId: user.userId }).catch((e) => {
+    console.error('[salas] movimento renovação:', e)
+  })
 
   const countResult = await prisma.$queryRawUnsafe<Array<{ count: number }>>(
     'SELECT COUNT(*)::int as count FROM clients WHERE sala_id = $1',
@@ -249,10 +268,10 @@ router.patch('/:id', auditLog('update_sala', 'sala'), async (req, res) => {
   const id = Number(req.params.id)
   const existing = await prisma.sala.findUnique({ where: { id } })
   if (!existing) return res.status(404).json({ error: 'Sala não encontrada' })
-  const { nome, email, senha, observacoes, dataFim, status } = req.body
+  const { nome, email, senha, observacoes, dataFim, status, custoMensal, dataInicio } = req.body
   const wantsGestao =
     nome != null || email !== undefined || senha !== undefined || observacoes !== undefined || status != null
-  const wantsCustos = dataFim !== undefined
+  const wantsCustos = dataFim !== undefined || custoMensal !== undefined || dataInicio !== undefined
   if (wantsGestao && !canManageSalas(user.role)) {
     return res.status(403).json({ error: 'Sem permissão para editar salas' })
   }
@@ -275,7 +294,9 @@ router.patch('/:id', auditLog('update_sala', 'sala'), async (req, res) => {
     }
   }
   if (wantsCustos && canEditSalaCustos(user.role)) {
-    update.dataFim = dataFim ? new Date(dataFim) : null
+    if (dataFim !== undefined) update.dataFim = dataFim ? new Date(dataFim) : null
+    if (custoMensal !== undefined) update.custoMensal = custoMensal != null && custoMensal !== '' ? Number(custoMensal) : null
+    if (dataInicio !== undefined) update.dataInicio = dataInicio ? new Date(dataInicio) : null
   }
   if (Object.keys(update).length > 0) {
     await prisma.sala.update({ where: { id }, data: update })

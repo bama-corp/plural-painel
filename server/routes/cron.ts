@@ -8,6 +8,8 @@ import {
 } from '../lib/whatsappNotify.js'
 import { notifyPanelBadgeDigest } from '../lib/panelNotifDigest.js'
 import { notifyDueSupportFollowUps } from '../lib/supportFollowUps.js'
+import { processSupportMessageRules } from '../lib/supportMessageRules.js'
+import { ensureServidorCreditosColumns } from '../lib/servidorCreditos.js'
 
 const router = Router()
 
@@ -59,11 +61,12 @@ router.get('/alertas', async (req, res) => {
   await prisma.$executeRawUnsafe(`
     ALTER TABLE servidores ADD COLUMN IF NOT EXISTS data_pagamento TIMESTAMP
   `).catch(() => {})
+  await ensureServidorCreditosColumns().catch(() => {})
   const servidoresPagamento = await prisma.$queryRawUnsafe<
     Array<{ id: number; nome: string; data_pagamento: Date | null }>
   >(
     `SELECT id, nome, data_pagamento FROM servidores
-     WHERE tipo = 'principal' AND data_pagamento IS NOT NULL
+     WHERE tipo = 'principal' AND creditos_infinitos = true AND data_pagamento IS NOT NULL
        AND data_pagamento >= $1 AND data_pagamento <= $2
      ORDER BY data_pagamento ASC`,
     today,
@@ -103,6 +106,7 @@ router.get('/alertas', async (req, res) => {
 
   let followUpsDue = 0
   let followUpsNotified = 0
+  let regrasEnviadas = 0
   if (!testAdmin) {
     const fu = await notifyDueSupportFollowUps().catch((e) => {
       console.error('[cron] notifyDueSupportFollowUps:', e)
@@ -110,6 +114,11 @@ router.get('/alertas', async (req, res) => {
     })
     followUpsDue = fu.dueCount
     followUpsNotified = fu.newlyNotified
+    const regras = await processSupportMessageRules().catch((e) => {
+      console.error('[cron] processSupportMessageRules:', e)
+      return { sent: 0, failed: 0 }
+    })
+    regrasEnviadas = regras.sent
   }
 
   const extraLines: string[] = []
@@ -125,6 +134,9 @@ router.get('/alertas', async (req, res) => {
     }
     if (followUpsDue > 0) {
       extraLines.push(`Follow-ups de suporte em atraso/hoje: ${followUpsDue}`)
+    }
+    if (regrasEnviadas > 0) {
+      extraLines.push(`Mensagens de regras de suporte enviadas: ${regrasEnviadas}`)
     }
     if (servidoresPagamento.length > 0) {
       extraLines.push(
@@ -158,7 +170,32 @@ router.get('/alertas', async (req, res) => {
     servidoresProblema: servidoresProblema.length,
     followUpsDue: testAdmin ? undefined : followUpsDue,
     followUpsNotified: testAdmin ? undefined : followUpsNotified,
+    regrasEnviadas: testAdmin ? undefined : regrasEnviadas,
   })
+})
+
+router.get('/regras-suporte', async (req, res) => {
+  const secret = process.env.CRON_SECRET
+  if (process.env.NODE_ENV === 'production' && !secret) {
+    return res
+      .status(503)
+      .json({ error: 'CRON não configurado. Defina CRON_SECRET no ambiente de produção.' })
+  }
+  if (secret) {
+    const auth = req.headers.authorization || ''
+    const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : ''
+    const querySecret = typeof req.query.secret === 'string' ? req.query.secret : ''
+    if (token !== secret && querySecret !== secret) {
+      return res.status(401).json({ error: 'Não autorizado' })
+    }
+  }
+  try {
+    const result = await processSupportMessageRules()
+    res.json({ ok: true, ...result })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Erro ao processar regras'
+    res.status(500).json({ error: msg })
+  }
 })
 
 export default router

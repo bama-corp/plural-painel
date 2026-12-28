@@ -15,7 +15,10 @@ type PhHookPayload = {
 export async function notifyPhPanel(payload: PhHookPayload): Promise<void> {
   const base = (process.env.PH_PANEL_URL || '').trim().replace(/\/$/, '')
   const key = (process.env.PH_API_KEY || '').trim()
-  if (!base || !key) return
+  if (!base || !key) {
+    console.warn('[PH hook] PH_PANEL_URL / PH_API_KEY em falta — pagamento não notificado ao PH.')
+    return
+  }
 
   try {
     const res = await fetch(`${base}/api/plural/hook`, {
@@ -32,6 +35,13 @@ export async function notifyPhPanel(payload: PhHookPayload): Promise<void> {
     if (!res.ok) {
       const text = await res.text().catch(() => '')
       console.error('[PH hook]', res.status, text.slice(0, 200))
+      return
+    }
+    const body = (await res.json().catch(() => ({}))) as { paymentRecorded?: boolean }
+    if (body.paymentRecorded) {
+      console.log('[PH hook] receita registada no PH:', payload.event, payload.clientId, payload.amount)
+    } else {
+      console.log('[PH hook] sync OK (sem nova receita):', payload.event, payload.clientId)
     }
   } catch (e) {
     console.error('[PH hook] falha de rede:', e instanceof Error ? e.message : e)

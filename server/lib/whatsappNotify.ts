@@ -50,7 +50,7 @@ export async function notifyPanelUsers(
   }).catch(() => {})
 }
 
-type ClientWhatsappTarget = { id: number; nome: string; whatsapp: string }
+type ClientWhatsappTarget = { id: number; nome: string; whatsapp: string; dataFim?: Date | string | null }
 
 /**
  * Envia WhatsApp de vencimento/suspensão e só marca `whatsappNotificadoVencimentoAt`
@@ -61,8 +61,13 @@ export async function notifyClientVencimento(
   kind: 'periodo' | 'suspenso' = 'periodo'
 ): Promise<boolean> {
   if (!client.whatsapp?.trim()) return false
+  const dataFim = client.dataFim
+    ? formatDateBr(client.dataFim instanceof Date ? client.dataFim : new Date(client.dataFim))
+    : undefined
   const msg =
-    kind === 'suspenso' ? templates.servicoSuspenso(client.nome) : templates.periodoVencido(client.nome)
+    kind === 'suspenso'
+      ? templates.servicoSuspenso(client.nome)
+      : templates.periodoVencido(client.nome, dataFim)
   const ok = await sendWhatsAppMessage(client.whatsapp, msg)
   if (ok) {
     await prisma.client.update({
@@ -115,7 +120,7 @@ export async function notifyPendingVencidosWhatsApp(): Promise<number> {
       dataFim: { lt: today },
       whatsappNotificadoVencimentoAt: null,
     },
-    select: { id: true, nome: true, whatsapp: true },
+    select: { id: true, nome: true, whatsapp: true, dataFim: true },
   })
   let sent = 0
   for (const c of pendentes) {

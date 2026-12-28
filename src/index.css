@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --plural-orange: #f97316;
+    --plural-orange-soft: rgba(249, 115, 22, 0.16);
+    --plural-card-bg: transparent;
+    --plural-card-border: rgba(255, 255, 255, 0.07);
+  }
+
   * {
     @apply border-netflix-border;
   }
@@ -10,14 +17,14 @@
   html {
     scroll-behavior: smooth;
     scrollbar-width: thin;
-    scrollbar-color: #525252 #0a0a0a;
+    scrollbar-color: rgba(255, 255, 255, 0.32) #000;
   }
 
   body {
     @apply bg-netflix-bg text-gray-100 font-sans antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
     scrollbar-width: thin;
-    scrollbar-color: #525252 #0a0a0a;
+    scrollbar-color: rgba(255, 255, 255, 0.32) #000;
   }
 
   * {
@@ -65,35 +72,38 @@
 
 @layer components {
   .btn-primary {
-    @apply bg-white hover:bg-neutral-200 text-black font-semibold py-3 px-6 rounded-md transition-all duration-200;
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.12),
-      0 4px 12px rgba(0, 0, 0, 0.1);
+    @apply inline-flex items-center justify-center bg-white text-black font-semibold py-3 px-7 rounded-sm text-sm tracking-wide transition-colors duration-200;
   }
 
   .btn-primary:hover {
-    box-shadow:
-      0 2px 4px rgba(0, 0, 0, 0.14),
-      0 8px 20px rgba(0, 0, 0, 0.12);
+    @apply bg-neutral-200;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center border border-white/50 bg-transparent text-white font-medium py-3 px-7 rounded-sm text-sm tracking-wide transition-colors duration-200;
+  }
+
+  .btn-ghost:hover {
+    @apply bg-white text-black border-white;
   }
 
   .btn-secondary {
-    @apply bg-netflix-card text-white font-semibold py-3 px-6 rounded-md transition-all duration-200;
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.14),
-      0 1px 2px rgba(0, 0, 0, 0.2);
+    @apply bg-transparent text-white font-semibold py-3 px-6 rounded-sm transition-colors duration-200;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
   }
 
   .btn-secondary:hover {
     @apply bg-white text-black;
   }
 
+  .section-kicker {
+    @apply font-mono text-sm tracking-widest text-accent-500;
+  }
+
   .card {
-    @apply bg-netflix-card rounded-md transition-all duration-200;
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.06),
-      0 1px 2px rgba(0, 0, 0, 0.25),
-      8px 0 24px -8px rgba(0, 0, 0, 0.35);
+    @apply rounded-md transition-colors duration-200;
+    background: var(--plural-card-bg);
+    border: 1px solid var(--plural-card-border);
   }
 
   .gradient-bg {
@@ -109,15 +119,16 @@
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
   }
 
-  /* Bordas por sombra — identidade Plural (como no login) */
+  /* Superfícies do painel — quase invisíveis, só um fio de contorno */
   .plural-edge {
-    border: 0 !important;
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.07),
-      0 1px 2px rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--plural-card-border) !important;
+    box-shadow: none;
+    background: var(--plural-card-bg);
   }
 
   [data-client-theme='light'] .plural-edge {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.08) !important;
     box-shadow:
       0 0 0 1px rgba(0, 0, 0, 0.08),
       0 1px 2px rgba(0, 0, 0, 0.06);
@@ -185,22 +196,18 @@
   }
 
   .plural-edge-soft {
-    border: 0 !important;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow: none;
   }
 
   .plural-header-edge {
     border: 0 !important;
-    box-shadow:
-      0 1px 0 0 rgba(255, 255, 255, 0.06),
-      0 8px 24px -12px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.1);
   }
 
   .plural-nav-edge {
     border: 0 !important;
-    box-shadow:
-      0 -1px 0 0 rgba(255, 255, 255, 0.06),
-      0 -12px 32px -8px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 -1px 0 0 rgba(255, 255, 255, 0.1);
   }
 
   .plural-nav-item {
@@ -216,12 +223,10 @@
 
   /* Tabelas Plural */
   .plural-table-shell {
-    @apply rounded-md overflow-hidden bg-netflix-card;
-    border: 0 !important;
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.06),
-      0 1px 2px rgba(0, 0, 0, 0.25),
-      10px 0 28px -10px rgba(0, 0, 0, 0.4);
+    @apply rounded-md overflow-hidden;
+    background: var(--plural-card-bg);
+    border: 1px solid var(--plural-card-border);
+    box-shadow: none;
   }
 
   .plural-table-scroll {
@@ -230,7 +235,9 @@
   }
 
   .plural-filter-bar {
-    @apply flex flex-col gap-3 rounded-md border border-netflix-border/80 bg-netflix-card/60 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-4;
+    @apply flex flex-col gap-3 rounded-md p-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-4;
+    background: var(--plural-card-bg);
+    border: 1px solid var(--plural-card-border);
   }
 
   .plural-filter-field {
@@ -249,6 +256,64 @@
     @apply relative w-full min-w-0 sm:min-w-[180px] sm:flex-1;
   }
 
+  .plural-input {
+    @apply w-full min-h-[42px] rounded-sm border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/35 outline-none transition-colors;
+  }
+
+  .plural-input:focus {
+    @apply border-accent-500;
+  }
+
+  .plural-input-sm {
+    @apply min-h-[32px] py-1.5 text-xs;
+  }
+
+  .plural-icon-btn {
+    @apply inline-flex items-center justify-center rounded-sm border border-white/10 bg-transparent p-2 text-white/60 transition-colors hover:border-accent-500/70 hover:text-accent-400;
+  }
+
+  .plural-actions {
+    @apply flex flex-nowrap items-center justify-end gap-1;
+  }
+
+  .plural-action {
+    @apply inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-sm border border-white/10 bg-transparent px-2 text-white/60 transition-colors hover:border-accent-500/70 hover:bg-accent-500/10 hover:text-accent-400 disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .plural-action-label {
+    @apply px-2.5 text-xs font-medium;
+  }
+
+  .plural-action-danger {
+    @apply hover:border-red-400/45 hover:bg-red-500/10 hover:text-red-400;
+  }
+
+  .plural-chip {
+    @apply inline-flex items-center gap-1.5 rounded-sm border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-white/65 sm:text-sm;
+  }
+
+  .plural-chip-strong {
+    @apply inline-flex items-center gap-1.5 rounded-sm bg-white px-2.5 py-1.5 text-xs font-medium text-black sm:text-sm;
+  }
+
+  .plural-tab {
+    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-white/50 bg-transparent px-4 py-2.5 text-sm font-medium tracking-wide text-white/80 transition-colors hover:border-accent-500 hover:text-white;
+  }
+
+  .plural-tab-active {
+    @apply border-white bg-white text-black hover:bg-white hover:text-black;
+  }
+
+  .plural-panel {
+    @apply rounded-md;
+    background: var(--plural-card-bg);
+    border: 1px solid var(--plural-card-border);
+  }
+
+  .plural-toolbar {
+    @apply flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between;
+  }
+
   .plural-tabs-scroll {
     @apply -mx-1 max-w-full overflow-x-auto overscroll-x-contain px-1;
     -webkit-overflow-scrolling: touch;
@@ -264,9 +329,9 @@
   }
 
   .plural-table thead {
-    @apply text-[11px] uppercase tracking-wider text-black;
-    background: #fff;
-    box-shadow: inset 0 -1px 0 0 rgba(0, 0, 0, 0.08);
+    @apply text-[11px] uppercase tracking-[0.16em] text-white/40;
+    background: transparent;
+    box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.1);
   }
 
   .plural-table thead th {
@@ -290,6 +355,19 @@
     @apply px-4 py-3 text-sm align-middle;
   }
 
+  @media (min-width: 768px) {
+    .plural-table--dense th,
+    .plural-table--dense td {
+      white-space: nowrap;
+      padding-left: 0.625rem;
+      padding-right: 0.625rem;
+    }
+
+    .plural-table--dense td.plural-table-cell-wrap {
+      white-space: normal;
+    }
+  }
+
   @media (max-width: 639px) {
     .plural-table thead th {
       @apply px-2 py-2 text-[10px];
@@ -306,9 +384,7 @@
     }
 
     .plural-table-shell:has(.plural-table--cards-md) {
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.06),
-        0 1px 2px rgba(0, 0, 0, 0.25);
+      box-shadow: none;
     }
 
     .plural-table--cards-md thead {
@@ -320,8 +396,8 @@
       margin-bottom: 0.75rem;
       padding: 0.75rem;
       border-radius: 0.375rem;
-      background: rgba(255, 255, 255, 0.02);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      background: var(--plural-card-bg);
+      box-shadow: inset 0 0 0 1px var(--plural-card-border);
     }
 
     .plural-table--cards-md tbody tr:last-child {
@@ -393,7 +469,23 @@
   }
 
   .plural-modal-panel {
-    @apply flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-md border border-netflix-border bg-netflix-card shadow-2xl;
+    @apply flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-md border border-white/10 bg-black shadow-2xl;
+  }
+
+  .plural-form-panel {
+    @apply flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-white/10 bg-black shadow-2xl;
+  }
+
+  .plural-confirm-panel {
+    @apply flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-md border border-white/10 bg-black shadow-2xl;
+  }
+
+  .plural-confirm-icon {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-white/10 text-white/70;
+  }
+
+  .plural-confirm-icon-danger {
+    @apply border-red-500/30 text-red-400;
   }
 
   .plural-modal-body {
@@ -401,7 +493,7 @@
   }
 
   .plural-page-title {
-    @apply text-xl font-bold tracking-tight text-white sm:text-2xl;
+    @apply text-3xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl;
   }
 
   .plural-table-foot {
@@ -463,7 +555,7 @@
   /* Scroll fino em painéis internos (dropdowns, modais, tabelas) */
   .rove-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #525252 #0a0a0a;
+    scrollbar-color: rgba(255, 255, 255, 0.32) #000;
   }
 
   .rove-scrollbar::-webkit-scrollbar {

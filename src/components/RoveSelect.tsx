@@ -141,13 +141,13 @@ export function RoveSelect({
     ? `relative flex h-full min-w-[3.75rem] shrink-0 items-center border-0 border-r border-netflix-border/70 bg-netflix-hover font-bold tabular-nums tracking-wide text-gray-300 outline-none transition-colors hover:bg-netflix-panel focus:bg-netflix-panel ${
         compact ? 'rounded-l-lg px-2 py-1.5 pr-6 text-xs' : 'rounded-l-xl py-2.5 pl-2.5 pr-7 text-sm'
       }`
-    : `flex w-full items-center justify-between gap-2 border border-netflix-border bg-netflix-panel text-left transition-colors outline-none ${
-        compact ? 'min-h-[32px] rounded-md px-2.5 py-1.5 text-xs' : 'min-h-[42px] rounded-md px-3 py-2.5 text-sm'
+    : `flex w-full items-center justify-between gap-2 border border-white/10 bg-white/[0.03] text-left text-white transition-colors outline-none ${
+        compact ? 'min-h-[32px] rounded-sm px-2.5 py-1.5 text-xs' : 'min-h-[42px] rounded-sm px-3 py-2.5 text-sm'
       } ${
         disabled
           ? 'cursor-not-allowed opacity-60'
-          : 'cursor-pointer hover:border-netflix-hover focus:ring-2 focus:ring-black/15 focus:border-neutral-400'
-      } ${open && !isPrefix ? 'ring-2 ring-black/15 border-neutral-400' : ''}`
+          : 'cursor-pointer hover:border-accent-500/60 focus:border-accent-500'
+      } ${open && !isPrefix ? 'border-accent-500' : ''}`
 
   const dropdownPanel =
     open && panelLayout ? (
@@ -166,12 +166,12 @@ export function RoveSelect({
           transform: placement === 'top' ? 'translateY(-100%)' : undefined,
           zIndex: 200,
         }}
-        className={`overflow-hidden rounded-md border border-netflix-border bg-netflix-card plural-edge shadow-xl ${
+        className={`overflow-hidden rounded-md border border-white/10 bg-black shadow-xl ${
           isPrefix ? 'min-w-[10rem]' : 'min-w-[10rem]'
         }`}
       >
-        <div className="border-b border-netflix-border/80 bg-netflix-panel px-3 py-2">
-          <p className={`font-semibold text-white ${compact || isPrefix ? 'text-xs' : 'text-sm'}`}>
+        <div className="border-b border-white/10 px-3 py-2">
+          <p className={`font-medium tracking-wide text-white/50 ${compact || isPrefix ? 'text-xs' : 'text-sm'}`}>
             {displayPlaceholder}
           </p>
         </div>
@@ -186,10 +186,10 @@ export function RoveSelect({
                   role="option"
                   aria-selected={isSelected}
                   onClick={() => pick(option)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left font-medium transition-all ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left font-medium transition-colors ${
                     isSelected
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-gray-200 hover:bg-netflix-hover hover:text-white'
+                      ? 'bg-white text-black'
+                      : 'text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="min-w-0 truncate">{option.label}</span>

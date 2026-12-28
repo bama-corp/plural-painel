@@ -32,6 +32,8 @@ type RoveMensalidadeInputProps = {
   disabled?: boolean
   compact?: boolean
   presets?: number[]
+  panelTitle?: string
+  panelHint?: string
 }
 
 export function RoveMensalidadeInput({
@@ -42,6 +44,8 @@ export function RoveMensalidadeInput({
   disabled = false,
   compact = false,
   presets = [...DEFAULT_PRESETS],
+  panelTitle = 'Mensalidade',
+  panelHint = 'Valores em kwanzas (kz)',
 }: RoveMensalidadeInputProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -139,8 +143,8 @@ export function RoveMensalidadeInput({
         }`}
       >
         <div className="border-b border-netflix-border/80 bg-gradient-to-r from-primary-950/50 via-netflix-panel to-netflix-panel px-3 py-2">
-          <p className={`font-semibold text-white ${compact ? 'text-xs' : 'text-sm'}`}>Mensalidade</p>
-          <p className="mt-0.5 text-[10px] text-gray-500">Valores em kwanzas (kz)</p>
+          <p className={`font-semibold text-white ${compact ? 'text-xs' : 'text-sm'}`}>{panelTitle}</p>
+          <p className="mt-0.5 text-[10px] text-gray-500">{panelHint}</p>
         </div>
 
         <div className="p-2.5">

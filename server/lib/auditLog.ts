@@ -10,12 +10,19 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   activate_client: 'Ativar cliente',
   delete_client: 'Eliminar cliente',
   send_support_message: 'Mensagem de suporte',
+  send_client_portal_access: 'Enviar acesso à área cliente',
+  send_client_portal_access_bulk: 'Enviar acesso à área cliente em massa',
+  send_support_bulk: 'Mensagem de suporte em massa',
+  enable_whatsapp: 'Activar WhatsApp',
+  disable_whatsapp: 'Desactivar WhatsApp',
   create_support_followup: 'Follow-up de suporte criado',
   update_support_followup: 'Follow-up de suporte actualizado',
+  delete_support_followup: 'Follow-up de suporte eliminado',
   create_servidor: 'Criar servidor',
   update_servidor: 'Atualizar servidor',
   suspend_servidor: 'Suspender servidor',
   pay_servidor_month: 'Pagar servidor',
+  add_servidor_creditos: 'Adicionar créditos',
   delete_servidor: 'Eliminar servidor',
   create_revendedor: 'Criar revendedor',
   update_revendedor: 'Atualizar revendedor',
@@ -36,6 +43,15 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   suspend_user: 'Suspender utilizador',
   activate_user: 'Ativar utilizador',
   delete_user: 'Eliminar utilizador',
+  create_finance_movement: 'Criar movimento financeiro',
+  update_finance_movement: 'Editar movimento financeiro',
+  confirm_finance_movement: 'Confirmar movimento financeiro',
+  reverse_finance_movement: 'Estornar movimento financeiro',
+  create_finance_payment: 'Registar pagamento',
+  confirm_finance_payment: 'Confirmar pagamento',
+  finance_charge_attempt: 'Tentativa de cobrança',
+  export_finance_report: 'Exportar relatório financeiro',
+  update_planos: 'Actualizar planos',
 }
 
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {
@@ -45,6 +61,8 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   sala: 'Sala',
   indicacao: 'Indicação',
   user: 'Utilizador',
+  whatsapp: 'WhatsApp',
+  finance: 'Financeiro',
 }
 
 export async function recordAuditLog(data: {

@@ -23,17 +23,17 @@ export function TablePagination({
 
   return (
     <div className="plural-table-foot flex flex-wrap items-center justify-between gap-3 tracking-wide">
-      <span className="text-gray-400">
-        A mostrar <span className="font-semibold text-gray-200">{from}</span> a{' '}
-        <span className="font-semibold text-gray-200">{to}</span> de{' '}
-        <span className="font-semibold text-gray-200">{totalItems}</span> registos
+      <span className="text-white/45">
+        A mostrar <span className="font-semibold text-white">{from}</span> a{' '}
+        <span className="font-semibold text-white">{to}</span> de{' '}
+        <span className="font-semibold text-white">{totalItems}</span> registos
       </span>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="flex h-9 w-9 items-center justify-center rounded-md bg-netflix-panel text-gray-400 transition-all hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-netflix-panel disabled:hover:text-gray-400 plural-edge-soft"
+          className="plural-icon-btn h-9 w-9 disabled:cursor-not-allowed disabled:opacity-35"
           aria-label="Página anterior"
         >
           <ChevronLeft className="h-4 w-4" strokeWidth={2.5} />
@@ -44,10 +44,10 @@ export function TablePagination({
               key={p}
               type="button"
               onClick={() => onPageChange(p)}
-              className={`flex h-9 min-w-[2.25rem] items-center justify-center rounded-md text-sm font-semibold transition-all ${
+              className={`flex h-9 min-w-[2.25rem] items-center justify-center rounded-sm text-sm font-semibold transition-colors ${
                 p === currentPage
-                  ? 'bg-white text-black plural-nav-item-active'
-                  : 'bg-netflix-panel text-gray-400 plural-edge-soft hover:bg-white hover:text-black'
+                  ? 'bg-accent-500 text-black'
+                  : 'border border-white/10 text-white/55 hover:border-accent-500/50 hover:text-white'
               }`}
             >
               {p}
@@ -58,7 +58,7 @@ export function TablePagination({
           type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="flex h-9 w-9 items-center justify-center rounded-md bg-netflix-panel text-gray-400 transition-all hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-netflix-panel disabled:hover:text-gray-400 plural-edge-soft"
+          className="plural-icon-btn h-9 w-9 disabled:cursor-not-allowed disabled:opacity-35"
           aria-label="Página seguinte"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={2.5} />

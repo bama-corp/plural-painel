@@ -12,6 +12,7 @@ export type ServidorCreditosRow = {
   id: number
   creditos_infinitos: boolean
   creditos: number
+  valor_credito: number | string | null
 }
 
 /** Garante colunas de créditos no painel (deploy sem migrate). */
@@ -24,14 +25,24 @@ export async function ensureServidorCreditosColumns(): Promise<void> {
     ALTER TABLE servidores
     ADD COLUMN IF NOT EXISTS creditos INTEGER NOT NULL DEFAULT 0
   `)
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE servidores
+    ADD COLUMN IF NOT EXISTS valor_credito DECIMAL(10,2)
+  `)
+}
+
+function parseValorCredito(raw: unknown): number | null {
+  if (raw == null || raw === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
 }
 
 export async function loadServidorCreditosMap(): Promise<
-  Map<number, { creditosInfinitos: boolean; creditos: number }>
+  Map<number, { creditosInfinitos: boolean; creditos: number; valorCredito: number | null }>
 > {
   await ensureServidorCreditosColumns().catch(() => {})
   const rows = await prisma.$queryRawUnsafe<ServidorCreditosRow[]>(
-    'SELECT id, creditos_infinitos, creditos FROM servidores'
+    'SELECT id, creditos_infinitos, creditos, valor_credito FROM servidores'
   ).catch(() => [] as ServidorCreditosRow[])
   return new Map(
     rows.map((r) => [
@@ -39,6 +50,7 @@ export async function loadServidorCreditosMap(): Promise<
       {
         creditosInfinitos: r.creditos_infinitos !== false,
         creditos: Number(r.creditos ?? 0),
+        valorCredito: parseValorCredito(r.valor_credito),
       },
     ])
   )
@@ -46,11 +58,11 @@ export async function loadServidorCreditosMap(): Promise<
 
 export async function loadServidorCreditos(
   id: number
-): Promise<{ creditosInfinitos: boolean; creditos: number }> {
+): Promise<{ creditosInfinitos: boolean; creditos: number; valorCredito: number | null }> {
   await ensureServidorCreditosColumns().catch(() => {})
   const row = await prisma
     .$queryRawUnsafe<ServidorCreditosRow[]>(
-      'SELECT id, creditos_infinitos, creditos FROM servidores WHERE id = $1',
+      'SELECT id, creditos_infinitos, creditos, valor_credito FROM servidores WHERE id = $1',
       id
     )
     .then((r) => r[0])
@@ -58,21 +70,47 @@ export async function loadServidorCreditos(
   return {
     creditosInfinitos: row ? row.creditos_infinitos !== false : true,
     creditos: row ? Number(row.creditos ?? 0) : 0,
+    valorCredito: row ? parseValorCredito(row.valor_credito) : null,
   }
 }
 
 export async function saveServidorCreditos(
   id: number,
   creditosInfinitos: boolean,
-  creditos: number
+  creditos: number,
+  valorCredito?: number | null
 ): Promise<void> {
   await ensureServidorCreditosColumns().catch(() => {})
+  if (valorCredito !== undefined) {
+    await prisma.$executeRawUnsafe(
+      'UPDATE servidores SET creditos_infinitos = $1, creditos = $2, valor_credito = $3 WHERE id = $4',
+      creditosInfinitos,
+      Math.trunc(creditos),
+      valorCredito,
+      id
+    )
+    return
+  }
   await prisma.$executeRawUnsafe(
     'UPDATE servidores SET creditos_infinitos = $1, creditos = $2 WHERE id = $3',
     creditosInfinitos,
     Math.trunc(creditos),
     id
   )
+}
+
+export async function adicionarCreditosServidor(
+  id: number,
+  quantidade: number
+): Promise<{ creditosInfinitos: boolean; creditos: number; valorCredito: number | null }> {
+  const cred = await loadServidorCreditos(id)
+  if (cred.creditosInfinitos) {
+    throw new Error('Só é possível adicionar créditos a painéis limitados.')
+  }
+  const add = Math.max(1, Math.trunc(quantidade))
+  const saldo = cred.creditos + add
+  await saveServidorCreditos(id, false, saldo)
+  return { ...cred, creditos: saldo }
 }
 
 /**

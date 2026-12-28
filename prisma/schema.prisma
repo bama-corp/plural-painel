@@ -23,6 +23,9 @@ model User {
   updatedAt DateTime @updatedAt
 
   auditLogs AuditLog[]
+  financeMovements FinanceMovement[]
+  financePayments  FinancePayment[]
+  financeCharges   FinanceCharge[]
 }
 
 // Clientes (Netflix + IPTV)
@@ -63,6 +66,9 @@ model Client {
   indicacoesComoIndicador Indicacao[] @relation("indicador")
   iptvAccounts            ClientIptvAccount[]
   supportFollowUps        SupportFollowUp[]
+  financeCharges          FinanceCharge[]
+  financePayments         FinancePayment[]
+  financeMovements        FinanceMovement[]
 
   @@map("clients")
 }
@@ -113,11 +119,14 @@ model Sala {
   senha       String?   // senha da conta Netflix
   observacoes String?
   dataFim     DateTime? @map("data_fim") // renovação da conta Netflix (independente dos clientes)
+  dataInicio  DateTime? @map("data_inicio")
+  custoMensal Decimal?  @db.Decimal(12, 2) @map("custo_mensal")
   status      String    @default("ativo") // ativo | suspenso
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   clients Client[]
+  financeMovements FinanceMovement[]
   @@map("salas")
 }
 
@@ -130,12 +139,14 @@ model Servidor {
   servidor      Servidor? @relation("primary", fields: [servidorId], references: [id])
   secundarios   Servidor[] @relation("primary")
   totalClientes Int      @default(0) @map("total_clientes")
-  mensalidade   Decimal? @db.Decimal(10, 2) // custo mensal do servidor (principal)
-  dataPagamento DateTime? @map("data_pagamento") // próxima data de pagamento do servidor
+  mensalidade   Decimal? @db.Decimal(10, 2) // custo mensal do servidor infinito (principal)
+  dataPagamento DateTime? @map("data_pagamento") // próxima data de pagamento do servidor infinito
   /// Painel com créditos infinitos (true) ou saldo limitado (false)
   creditosInfinitos Boolean @default(true) @map("creditos_infinitos")
   /// Saldo de créditos (só se creditosInfinitos=false; pode ser negativo)
   creditos      Int       @default(0)
+  /// Valor pago por cada crédito (só painéis limitados)
+  valorCredito  Decimal?  @db.Decimal(10, 2) @map("valor_credito")
   status        String    @default("online")    // online | instável | offline
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -143,6 +154,9 @@ model Servidor {
   clients     Client[]
   iptvAccounts ClientIptvAccount[]
   revendedores Revendedor[]
+  financeMovements FinanceMovement[]
+  creditPurchases FinanceCreditPurchase[]
+  creditConsumptions FinanceCreditConsumption[]
   @@map("servidores")
 }
 
@@ -177,6 +191,15 @@ model Indicacao {
   @@map("indicacoes")
 }
 
+// Definições do painel (chave/valor)
+model PanelSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("panel_settings")
+}
+
 // Log de alterações (auditoria)
 model AuditLog {
   id         Int      @id @default(autoincrement())
@@ -189,4 +212,173 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@map("audit_logs")
+}
+
+model FinanceExpenseCategory {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  tipo      String   // entrada | saida
+  slug      String   @unique
+  sistema   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  movements FinanceMovement[]
+
+  @@map("finance_expense_categories")
+}
+
+model FinanceCharge {
+  id              Int       @id @default(autoincrement())
+  clientId        Int       @map("client_id")
+  client          Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tipo            String    // assinatura | inscricao
+  servico         String
+  plano           String
+  meses           Int       @default(1)
+  valorDevido     Decimal   @db.Decimal(12, 2) @map("valor_devido")
+  valorPago       Decimal   @default(0) @db.Decimal(12, 2) @map("valor_pago")
+  dataVencimento  DateTime  @map("data_vencimento")
+  dataPagamento   DateTime? @map("data_pagamento")
+  estado          String    @default("pendente") // pendente | parcial | pago | vencido | cancelado
+  periodoInicio   DateTime? @map("periodo_inicio")
+  periodoFim      DateTime? @map("periodo_fim")
+  assinaturaAplicada Boolean @default(false) @map("assinatura_aplicada")
+  createdById     Int?      @map("created_by_id")
+  createdBy       User?     @relation(fields: [createdById], references: [id])
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  payments  FinancePayment[]
+  attempts  FinanceChargeAttempt[]
+  movements FinanceMovement[]
+
+  @@index([clientId, estado])
+  @@index([dataVencimento, estado])
+  @@index([tipo, estado])
+  @@map("finance_charges")
+}
+
+model FinanceChargeAttempt {
+  id        Int      @id @default(autoincrement())
+  chargeId  Int      @map("charge_id")
+  charge    FinanceCharge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  canal     String   @default("whatsapp")
+  nota      String?
+  createdById Int?   @map("created_by_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([chargeId])
+  @@map("finance_charge_attempts")
+}
+
+model FinancePayment {
+  id            Int       @id @default(autoincrement())
+  clientId      Int       @map("client_id")
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  chargeId      Int?      @map("charge_id")
+  charge        FinanceCharge? @relation(fields: [chargeId], references: [id])
+  valor         Decimal   @db.Decimal(12, 2)
+  dataRecebimento DateTime @map("data_recebimento")
+  metodo        String
+  referencia    String?
+  comprovativo  String?
+  estado        String    @default("pendente") // pendente | confirmado | cancelado
+  observacoes   String?
+  createdById   Int?      @map("created_by_id")
+  createdBy     User?     @relation(fields: [createdById], references: [id])
+  confirmedAt   DateTime? @map("confirmed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  movements FinanceMovement[]
+
+  @@index([clientId, estado])
+  @@index([chargeId])
+  @@index([dataRecebimento])
+  @@map("finance_payments")
+}
+
+model FinanceMovement {
+  id            Int       @id @default(autoincrement())
+  tipo          String    // entrada | saida
+  descricao     String
+  categoriaId   Int?      @map("categoria_id")
+  categoria     FinanceExpenseCategory? @relation(fields: [categoriaId], references: [id])
+  categoriaSlug String    @map("categoria_slug")
+  valor         Decimal   @db.Decimal(12, 2)
+  dataMovimento DateTime  @map("data_movimento")
+  metodo        String?
+  referencia    String?
+  clientId      Int?      @map("client_id")
+  client        Client?   @relation(fields: [clientId], references: [id])
+  chargeId      Int?      @map("charge_id")
+  charge        FinanceCharge? @relation(fields: [chargeId], references: [id])
+  paymentId     Int?      @map("payment_id")
+  payment       FinancePayment? @relation(fields: [paymentId], references: [id])
+  servidorId    Int?      @map("servidor_id")
+  servidor      Servidor? @relation(fields: [servidorId], references: [id])
+  salaId        Int?      @map("sala_id")
+  sala          Sala?     @relation(fields: [salaId], references: [id])
+  estado        String    @default("pendente") // pendente | confirmado | cancelado
+  observacoes   String?
+  origem        String    @default("manual")
+  estornoDeId   Int?      @map("estorno_de_id")
+  estornoDe     FinanceMovement? @relation("MovementReversal", fields: [estornoDeId], references: [id])
+  estornos      FinanceMovement[] @relation("MovementReversal")
+  afectaCaixa   Boolean   @default(true) @map("afecta_caixa")
+  afectaLucro   Boolean   @default(true) @map("afecta_lucro")
+  createdById   Int?      @map("created_by_id")
+  createdBy     User?     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([tipo, estado, dataMovimento])
+  @@index([categoriaSlug])
+  @@index([clientId])
+  @@index([referencia])
+  @@map("finance_movements")
+}
+
+model FinanceCreditPurchase {
+  id            Int      @id @default(autoincrement())
+  servidorId    Int      @map("servidor_id")
+  servidor      Servidor @relation(fields: [servidorId], references: [id], onDelete: Cascade)
+  quantidade    Int
+  custoUnitario Decimal  @db.Decimal(12, 2) @map("custo_unitario")
+  valorTotal    Decimal  @db.Decimal(12, 2) @map("valor_total")
+  movementId    Int?     @map("movement_id")
+  createdById   Int?     @map("created_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([servidorId, createdAt])
+  @@map("finance_credit_purchases")
+}
+
+model FinanceCreditConsumption {
+  id            Int      @id @default(autoincrement())
+  servidorId    Int      @map("servidor_id")
+  servidor      Servidor @relation(fields: [servidorId], references: [id], onDelete: Cascade)
+  clientId      Int?     @map("client_id")
+  quantidade    Int
+  custoUnitario Decimal  @db.Decimal(12, 2) @map("custo_unitario")
+  custoTotal    Decimal  @db.Decimal(12, 2) @map("custo_total")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([servidorId, createdAt])
+  @@map("finance_credit_consumptions")
+}
+
+model FinancePlanPriceHistory {
+  id          Int      @id @default(autoincrement())
+  servico     String
+  plano       String
+  campo       String   // valor | inscricao
+  valorAntigo Decimal  @db.Decimal(12, 2) @map("valor_antigo")
+  valorNovo   Decimal  @db.Decimal(12, 2) @map("valor_novo")
+  createdById Int?     @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([servico, plano, createdAt])
+  @@map("finance_plan_price_history")
 }

@@ -3,7 +3,8 @@ import { prisma } from '../lib/prisma.js'
 import { authMiddleware, canAccessServidores } from '../middleware/auth.js'
 import type { AuthPayload } from '../middleware/auth.js'
 import { auditLog } from '../middleware/audit.js'
-import { notifyPanelUsers } from '../lib/whatsappNotify.js'
+import { notifyPanelUsers, markExpiredClientsStatus } from '../lib/whatsappNotify.js'
+import { activeClientsCountSelect } from '../lib/activeClients.js'
 
 const router = Router()
 
@@ -12,17 +13,34 @@ router.use(authMiddleware)
 router.get('/', async (req, res) => {
   const user = (req as unknown as { user: AuthPayload }).user
   if (!canAccessServidores(user.role)) return res.status(403).json({ error: 'Sem acesso a revendedores' })
-  const list = await prisma.revendedor.findMany({
-    orderBy: { nome: 'asc' },
-    include: {
-      servidor: true,
-      _count: { select: { clients: true } },
-    },
-  })
+  await markExpiredClientsStatus().catch(() => {})
+  const [list, linkedCounts] = await Promise.all([
+    prisma.revendedor.findMany({
+      orderBy: { nome: 'asc' },
+      include: {
+        servidor: true,
+        _count: { select: activeClientsCountSelect() },
+      },
+    }),
+    prisma.client.groupBy({
+      by: ['revendedorId'],
+      where: { revendedorId: { not: null } },
+      _count: { _all: true },
+    }),
+  ])
+  const linkedMap = Object.fromEntries(
+    linkedCounts
+      .filter((r) => r.revendedorId != null)
+      .map((r) => [r.revendedorId as number, r._count._all])
+  )
   res.json(
     list.map((r) => {
       const { _count, ...rest } = r
-      return { ...rest, totalClientes: _count.clients }
+      return {
+        ...rest,
+        totalClientes: _count.clients,
+        totalClientesVinculados: linkedMap[r.id] ?? 0,
+      }
     })
   )
 })
@@ -67,7 +85,7 @@ router.post('/:id/suspender', auditLog('suspend_revendedor', 'revendedor'), asyn
     const revendedor = await prisma.revendedor.update({
       where: { id },
       data: { status: 'suspenso' },
-      include: { servidor: true, _count: { select: { clients: true } } },
+      include: { servidor: true, _count: { select: activeClientsCountSelect() } },
     })
     const { _count, ...rest } = revendedor
     void notifyPanelUsers('servidores', `Revendedor suspenso: ${revendedor.nome} (${_count.clients} cliente(s)).`)
@@ -88,7 +106,7 @@ router.post('/:id/ativar', auditLog('activate_revendedor', 'revendedor'), async 
     const revendedor = await prisma.revendedor.update({
       where: { id },
       data: { status: 'ativo' },
-      include: { servidor: true, _count: { select: { clients: true } } },
+      include: { servidor: true, _count: { select: activeClientsCountSelect() } },
     })
     const { _count, ...rest } = revendedor
     void notifyPanelUsers('servidores', `Revendedor reativado: ${revendedor.nome}.`)
@@ -126,7 +144,7 @@ router.patch('/:id', auditLog('update_revendedor', 'revendedor'), async (req, re
   const revendedor = await prisma.revendedor.update({
     where: { id },
     data: update,
-    include: { servidor: true, _count: { select: { clients: true } } },
+    include: { servidor: true, _count: { select: activeClientsCountSelect() } },
   })
   const { _count, ...rest } = revendedor
   res.json({ ...rest, totalClientes: _count.clients })

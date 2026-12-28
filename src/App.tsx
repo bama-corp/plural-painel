@@ -4,19 +4,19 @@ import { AlertProvider } from './contexts/AlertContext'
 import { LoginThemeSwapProvider } from './components/LoginThemeSwap'
 import Layout from './components/Layout'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Clientes from './pages/Clientes'
-import Servidores from './pages/Servidores'
-import Revendedores from './pages/Revendedores'
-import Salas from './pages/Salas'
-import Indicacoes from './pages/Indicacoes'
-import Audit from './pages/Audit'
-import Utilizadores from './pages/Utilizadores'
-import Financeiro from './pages/Financeiro'
-import Suporte from './pages/Suporte'
-import Manual from './pages/Manual'
-import Notificacoes from './pages/Notificacoes'
-import MeuPerfil from './pages/MeuPerfil'
+import Dashboard from './modules/operacao/Dashboard'
+import Clientes from './modules/operacao/Clientes'
+import Indicacoes from './modules/operacao/Indicacoes'
+import Suporte from './modules/operacao/Suporte'
+import Servidores from './modules/rede/Servidores'
+import Revendedores from './modules/rede/Revendedores'
+import Salas from './modules/rede/Salas'
+import Financeiro from './modules/gestao/Financeiro'
+import Utilizadores from './modules/gestao/Utilizadores'
+import Audit from './modules/gestao/Audit'
+import Notificacoes from './modules/conta/Notificacoes'
+import MeuPerfil from './modules/conta/MeuPerfil'
+import Manual from './modules/conta/Manual'
 import ClienteLogin from './pages/ClienteLogin'
 import ClientArea from './pages/ClientArea'
 import { useClientPortal } from './contexts/ClientPortalContext'
@@ -29,7 +29,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-netflix-bg flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-primary-600 border-t-transparent" />
+        <div className="animate-spin rounded-full h-10 w-10 border-2 border-accent-500 border-t-transparent" />
       </div>
     )
   }
