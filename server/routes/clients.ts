@@ -26,6 +26,7 @@ import { decryptField, encryptField } from '../lib/fieldCrypto.js'
 import { notifyPhPanel } from '../lib/notifyPh.js'
 import { onClientCreated, onClientRenewed, onMarcarPago, onInscricaoPaga } from '../lib/financeService.js'
 import { MAX_PORTAL_ACCESS_BULK, sendClientPortalAccess } from '../lib/portalAccessSend.js'
+import { STATUS_DESATIVADO } from '../lib/inactiveStatus.js'
 
 const router = Router()
 
@@ -122,6 +123,7 @@ router.get('/', async (req, res) => {
   }
   if (salaId) where.salaId = Number(salaId)
   if (status) where.status = String(status)
+  else where.status = { not: STATUS_DESATIVADO }
   if (vencendo === 'hoje') {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -779,6 +781,59 @@ router.post('/:id/ativar', auditLog('activate_client', 'client'), async (req, re
     amount: Number(updated.valor),
     servico: String(updated.servico),
   })
+  res.json({
+    ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
+    areaClienteAtiva: !!updated.portalPinHash,
+  })
+})
+
+router.post('/:id/desativar', auditLog('deactivate_client', 'client'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageClients(user.role)) return res.status(403).json({ error: 'Sem permissão para desativar clientes' })
+  const id = Number(req.params.id)
+  const existing = await prisma.client.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Cliente não encontrado' })
+  if (!canAccessServico(user.role, existing.servico)) return res.status(403).json({ error: 'Sem acesso a este cliente' })
+  if (existing.status === STATUS_DESATIVADO) {
+    return res.status(400).json({ error: 'Cliente já está desativado.' })
+  }
+  const updated = await prisma.client.update({
+    where: { id },
+    data: { status: STATUS_DESATIVADO },
+  })
+  void notifyPanelUsers(
+    updated.servico === 'netflix' ? 'clientes_netflix' : 'clientes_iptv',
+    `Cliente desativado: ${updated.nome} (${updated.whatsapp}). Saiu das estatísticas.`
+  )
+  res.json({
+    ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
+    areaClienteAtiva: !!updated.portalPinHash,
+  })
+})
+
+router.post('/:id/reativar', auditLog('reactivate_client', 'client'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageClients(user.role)) return res.status(403).json({ error: 'Sem permissão para reativar clientes' })
+  const id = Number(req.params.id)
+  const existing = await prisma.client.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Cliente não encontrado' })
+  if (!canAccessServico(user.role, existing.servico)) return res.status(403).json({ error: 'Sem acesso a este cliente' })
+  if (existing.status !== STATUS_DESATIVADO) {
+    return res.status(400).json({ error: 'Só é possível reativar um cliente desativado.' })
+  }
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const dataFim = new Date(existing.dataFim)
+  dataFim.setHours(0, 0, 0, 0)
+  const nextStatus = dataFim >= today ? 'ativo' : 'vencido'
+  const updated = await prisma.client.update({
+    where: { id },
+    data: { status: nextStatus },
+  })
+  void notifyPanelUsers(
+    updated.servico === 'netflix' ? 'clientes_netflix' : 'clientes_iptv',
+    `Cliente reativado: ${updated.nome} — estado ${nextStatus}.`
+  )
   res.json({
     ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
     areaClienteAtiva: !!updated.portalPinHash,

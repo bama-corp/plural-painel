@@ -482,7 +482,7 @@ export default function Utilizadores() {
     clientPageClamped * ROWS_PER_PAGE
   )
   const sendableFilteredClients = filteredClients.filter(
-    (c) => c.areaClienteAtiva && c.status !== 'cancelado'
+    (c) => c.areaClienteAtiva && c.status !== 'cancelado' && c.status !== 'desativado'
   )
   const selectedSendableIds = sendableFilteredClients
     .filter((c) => checkedClientIds.has(c.id))
@@ -1297,7 +1297,7 @@ export default function Utilizadores() {
                           <input
                             type="checkbox"
                             checked={checkedClientIds.has(c.id)}
-                            disabled={!c.areaClienteAtiva || c.status === 'cancelado'}
+                            disabled={!c.areaClienteAtiva || c.status === 'cancelado' || c.status === 'desativado'}
                             onChange={() => toggleClientChecked(c.id)}
                             className="rounded border-netflix-border"
                             aria-label={`Seleccionar ${c.nome}`}
@@ -1350,7 +1350,7 @@ export default function Utilizadores() {
                               <KeyRound className="w-3.5 h-3.5 mr-1" />
                               PIN
                             </button>
-                            {c.areaClienteAtiva && c.status !== 'cancelado' && (
+                            {c.areaClienteAtiva && c.status !== 'cancelado' && c.status !== 'desativado' && (
                               <button
                                 type="button"
                                 onClick={() => setClientToSendAccess(c)}

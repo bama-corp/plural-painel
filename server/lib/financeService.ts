@@ -1235,7 +1235,7 @@ export async function financeSummary(de: Date, ate: Date) {
   const receitaProjetadaNetflix = activos.filter((c) => c.servico === 'netflix').reduce((s, c) => addMoney(s, c.valor), 0)
 
   const servidoresInf = await prisma.servidor.findMany({
-    where: { tipo: 'principal', creditosInfinitos: true },
+    where: { tipo: 'principal', creditosInfinitos: true, status: { not: 'desativado' } },
     select: { mensalidade: true },
   })
   const custoServidores = servidoresInf.reduce((s, x) => addMoney(s, x.mensalidade ?? 0), 0)
@@ -1280,7 +1280,10 @@ export async function financeSummary(de: Date, ate: Date) {
   }
 
   const porServidorMap = new Map<number, { servidorId: number; servidorNome: string; receita: number; custo: number }>()
-  const servidores = await prisma.servidor.findMany({ select: { id: true, nome: true } })
+  const servidores = await prisma.servidor.findMany({
+    where: { status: { not: 'desativado' } },
+    select: { id: true, nome: true },
+  })
   for (const s of servidores) porServidorMap.set(s.id, { servidorId: s.id, servidorNome: s.nome, receita: 0, custo: 0 })
   for (const m of confirmed) {
     if (m.tipo === 'entrada' && m.client?.servidorId && porServidorMap.has(m.client.servidorId)) {

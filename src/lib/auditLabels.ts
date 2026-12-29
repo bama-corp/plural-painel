@@ -5,6 +5,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   mark_paid_client: 'Marcar pagamento',
   suspend_client: 'Suspender cliente',
   activate_client: 'Ativar cliente',
+  deactivate_client: 'Desativar cliente',
+  reactivate_client: 'Reativar cliente',
   notify_expired_client: 'Avisar cliente vencido',
   delete_client: 'Eliminar cliente',
   send_support_message: 'Mensagem de suporte',
@@ -18,6 +20,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   create_servidor: 'Criar servidor',
   update_servidor: 'Atualizar servidor',
   suspend_servidor: 'Suspender servidor',
+  deactivate_servidor: 'Desativar servidor',
+  reactivate_servidor: 'Reativar servidor',
   pay_servidor_month: 'Pagar servidor',
   add_servidor_creditos: 'Adicionar créditos',
   delete_servidor: 'Eliminar servidor',
@@ -30,6 +34,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   update_sala: 'Atualizar sala',
   suspend_sala: 'Suspender sala',
   activate_sala: 'Ativar sala',
+  deactivate_sala: 'Desativar sala',
   pay_sala_month: 'Renovar sala',
   delete_sala: 'Eliminar sala',
   create_indicacao: 'Criar indicação',
@@ -72,6 +77,8 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: string[] }[] = [
       'mark_paid_client',
       'suspend_client',
       'activate_client',
+      'deactivate_client',
+      'reactivate_client',
       'delete_client',
       'send_support_message',
       'send_client_portal_access',
@@ -100,11 +107,11 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: string[] }[] = [
   },
   {
     label: 'Servidores',
-    actions: ['create_servidor', 'update_servidor', 'suspend_servidor', 'add_servidor_creditos', 'delete_servidor'],
+    actions: ['create_servidor', 'update_servidor', 'suspend_servidor', 'deactivate_servidor', 'reactivate_servidor', 'add_servidor_creditos', 'delete_servidor'],
   },
   {
     label: 'Salas',
-    actions: ['create_sala', 'update_sala', 'suspend_sala', 'activate_sala', 'delete_sala'],
+    actions: ['create_sala', 'update_sala', 'suspend_sala', 'deactivate_sala', 'activate_sala', 'delete_sala'],
   },
   {
     label: 'Revendedores',
@@ -141,6 +148,7 @@ export function auditActionTone(action: string): string {
   if (action.startsWith('suspend_')) return 'bg-amber-500/15 text-amber-200 border-amber-500/35'
   if (action.includes('pay_') || action.includes('mark_paid') || action.includes('renew'))
     return 'bg-sky-500/15 text-sky-200 border-sky-500/35'
-  if (action.startsWith('activate_')) return 'bg-green-500/15 text-green-200 border-green-500/35'
+  if (action.startsWith('activate_') || action.startsWith('reactivate_')) return 'bg-green-500/15 text-green-200 border-green-500/35'
+  if (action.startsWith('deactivate_')) return 'bg-amber-500/15 text-amber-200 border-amber-500/35'
   return 'bg-violet-500/15 text-violet-200 border-violet-500/35'
 }

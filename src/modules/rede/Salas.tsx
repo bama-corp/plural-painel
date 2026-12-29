@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RoveModalOverlay } from '../../components/RoveModalOverlay'
 import { motion } from 'framer-motion'
-import { Plus, Edit2, Trash2, LayoutGrid, AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Search } from 'lucide-react'
+import { Plus, Edit2, Trash2, LayoutGrid, AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Search, PowerOff } from 'lucide-react'
 import { RoveDatePicker } from '../../components/RoveDatePicker'
 import { RoveSelect } from '../../components/RoveSelect'
 import { ROVE_FORM_INPUT_SM, RoveFormLabel } from '../../components/roveFormUi'
@@ -30,6 +30,7 @@ export default function Salas() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<'new' | 'edit' | null>(null)
   const [salaSuspender, setSalaSuspender] = useState<Sala | null>(null)
+  const [salaDesativar, setSalaDesativar] = useState<Sala | null>(null)
   const [salaAtivar, setSalaAtivar] = useState<Sala | null>(null)
   const [salaToRenovar, setSalaToRenovar] = useState<Sala | null>(null)
   const [salaToDelete, setSalaToDelete] = useState<Sala | null>(null)
@@ -52,7 +53,9 @@ export default function Salas() {
   const filteredList = useMemo(() => {
     const q = searchDebounced.trim().toLowerCase()
     return list.filter((s) => {
-      if (filter.status && (s.status || 'ativo') !== filter.status) return false
+      const salaStatus = s.status || 'ativo'
+      if (!filter.status && (salaStatus === 'desativado' || salaStatus === 'suspenso')) return false
+      if (filter.status && salaStatus !== filter.status) return false
       const days = daysUntilSala(s.dataFim)
       if (filter.vencendo === 'hoje' && (days !== 0 || (s.status || 'ativo') !== 'ativo')) return false
       if (filter.vencendo === '3dias' && (days === null || days < 0 || days > 3 || (s.status || 'ativo') !== 'ativo')) return false
@@ -138,6 +141,18 @@ export default function Salas() {
     }
   }
 
+  async function confirmarDesativar() {
+    if (!salaDesativar) return
+    try {
+      await api.post(`/api/salas/${salaDesativar.id}/desativar`, {})
+      showSuccess(`Sala «${salaDesativar.nome}» desativada. Saiu das estatísticas.`)
+      setSalaDesativar(null)
+      load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao desativar sala')
+    }
+  }
+
   async function confirmarAtivar() {
     if (!salaAtivar) return
     try {
@@ -208,6 +223,7 @@ export default function Salas() {
             <option value="">Todos os estados</option>
             <option value="ativo">Ativo</option>
             <option value="suspenso">Suspenso</option>
+            <option value="desativado">Desativado</option>
           </RoveSelect>
         </div>
         <div className="plural-filter-field">
@@ -311,7 +327,11 @@ export default function Salas() {
                           (s.status || 'ativo') === 'ativo' ? 'bg-green-900/50 text-green-300' : 'bg-amber-900/50 text-amber-300'
                         }`}
                       >
-                        {(s.status || 'ativo') === 'ativo' ? 'Ativo' : 'Suspenso'}
+                        {(s.status || 'ativo') === 'ativo'
+                          ? 'Ativo'
+                          : (s.status || 'ativo') === 'desativado'
+                            ? 'Desativado'
+                            : 'Suspenso'}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-400 max-w-[12rem] truncate" title={s.observacoes || undefined} data-label="Observações">
@@ -319,6 +339,7 @@ export default function Salas() {
                     </td>
                     <td className="plural-table-cell-actions px-4 py-3" data-label="Ações">
                       <div className="plural-actions">
+                        {(s.status || 'ativo') === 'ativo' && (
                         <button
                           type="button"
                           onClick={() => setSalaToRenovar(s)}
@@ -327,6 +348,7 @@ export default function Salas() {
                         >
                           <RefreshCw className="w-4 h-4" />
                         </button>
+                        )}
                         {(s.status || 'ativo') === 'ativo' ? (
                           <button
                             type="button"
@@ -344,6 +366,16 @@ export default function Salas() {
                             className="plural-action"
                           >
                             <CheckCircle className="w-4 h-4" />
+                          </button>
+                        )}
+                        {(s.status || 'ativo') !== 'desativado' && (
+                          <button
+                            type="button"
+                            onClick={() => setSalaDesativar(s)}
+                            title="Desativar (sai das estatísticas)"
+                            className="plural-action"
+                          >
+                            <PowerOff className="w-4 h-4" />
                           </button>
                         )}
                         <button
@@ -479,6 +511,23 @@ export default function Salas() {
         />
       )}
 
+      {salaDesativar && (
+        <PluralConfirmModal
+          onClose={() => setSalaDesativar(null)}
+          onConfirm={confirmarDesativar}
+          icon={PowerOff}
+          title="Desativar sala"
+          maxWidth="max-w-sm"
+          description={
+            <>
+              Tem a certeza que deseja desativar <span className="font-medium text-white">{salaDesativar.nome}</span>?
+            </>
+          }
+          detail="A sala sai das estatísticas, custos e alertas. Pode ativá-la novamente a qualquer momento."
+          confirmLabel="Desativar"
+        />
+      )}
+
       {salaAtivar && (
         <PluralConfirmModal
           onClose={() => setSalaAtivar(null)}
@@ -517,6 +566,7 @@ export default function Salas() {
                     >
                       <option value="ativo">Ativo</option>
                       <option value="suspenso">Suspenso</option>
+                      <option value="desativado">Desativado</option>
                     </RoveSelect>
                   </div>
                 )}

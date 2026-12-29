@@ -19,6 +19,7 @@ import {
   saveServidorCreditos,
 } from '../lib/servidorCreditos.js'
 import { recordServerPayment, recordCreditPurchase } from '../lib/financeService.js'
+import { STATUS_DESATIVADO, isServidorDesativado } from '../lib/inactiveStatus.js'
 
 const router = Router()
 
@@ -354,6 +355,9 @@ router.post('/:id/suspender', auditLog('suspend_servidor', 'servidor'), async (r
   const id = Number(req.params.id)
   const existing = await prisma.servidor.findUnique({ where: { id } })
   if (!existing) return res.status(404).json({ error: 'Servidor não encontrado' })
+  if (isServidorDesativado(existing.status)) {
+    return res.status(400).json({ error: 'Servidor desativado. Reative-o antes de suspender.' })
+  }
   if (existing.status === 'offline') {
     return res.status(400).json({ error: 'Servidor já está suspenso/offline.' })
   }
@@ -363,6 +367,40 @@ router.post('/:id/suspender', auditLog('suspend_servidor', 'servidor'), async (r
   })
   void notifyPanelUsers('servidores', `Servidor "${servidor.nome}" suspenso (offline).`)
   void notifyServidorClients(id, (nome) => templates.servidorManutencao(nome, servidor.nome))
+  res.json(servidor)
+})
+
+router.post('/:id/desativar', auditLog('deactivate_servidor', 'servidor'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageServidores(user.role)) return res.status(403).json({ error: 'Sem permissão para desativar servidores' })
+  const id = Number(req.params.id)
+  const existing = await prisma.servidor.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Servidor não encontrado' })
+  if (isServidorDesativado(existing.status)) {
+    return res.status(400).json({ error: 'Servidor já está desativado.' })
+  }
+  const servidor = await prisma.servidor.update({
+    where: { id },
+    data: { status: STATUS_DESATIVADO },
+  })
+  void notifyPanelUsers('servidores', `Servidor "${servidor.nome}" desativado. Saiu das estatísticas.`)
+  res.json(servidor)
+})
+
+router.post('/:id/reativar', auditLog('reactivate_servidor', 'servidor'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageServidores(user.role)) return res.status(403).json({ error: 'Sem permissão para reativar servidores' })
+  const id = Number(req.params.id)
+  const existing = await prisma.servidor.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Servidor não encontrado' })
+  if (!isServidorDesativado(existing.status)) {
+    return res.status(400).json({ error: 'Só é possível reativar um servidor desativado.' })
+  }
+  const servidor = await prisma.servidor.update({
+    where: { id },
+    data: { status: 'online' },
+  })
+  void notifyPanelUsers('servidores', `Servidor "${servidor.nome}" reativado.`)
   res.json(servidor)
 })
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RoveModalOverlay } from '../../components/RoveModalOverlay'
 import { motion } from 'framer-motion'
-import { Plus, Edit2, Trash2, Server, AlertTriangle, RefreshCw, Search, Coins } from 'lucide-react'
+import { Plus, Edit2, Trash2, Server, AlertTriangle, RefreshCw, Search, Coins, PowerOff, CheckCircle } from 'lucide-react'
 import { RoveDatePicker } from '../../components/RoveDatePicker'
 import { RoveMensalidadeInput } from '../../components/RoveMensalidadeInput'
 import { RoveSelect } from '../../components/RoveSelect'
@@ -61,6 +61,8 @@ export default function Servidores() {
   const [servidorToCreditos, setServidorToCreditos] = useState<Servidor | null>(null)
   const [creditosAdd, setCreditosAdd] = useState<number | ''>('')
   const [servidorToSuspender, setServidorToSuspender] = useState<Servidor | null>(null)
+  const [servidorToDesativar, setServidorToDesativar] = useState<Servidor | null>(null)
+  const [servidorToReativar, setServidorToReativar] = useState<Servidor | null>(null)
   const [servidorToDelete, setServidorToDelete] = useState<Servidor | null>(null)
   const [form, setForm] = useState<Partial<Servidor>>({ ...EMPTY_SERVIDOR_FORM })
   const [filter, setFilter] = useState({ tipo: '', status: '' })
@@ -95,6 +97,7 @@ export default function Servidores() {
     const q = searchDebounced.trim().toLowerCase()
     return list.filter((s) => {
       if (!matchesTipo(s, filter.tipo)) return false
+      if (!filter.status && s.status === 'desativado') return false
       if (filter.status && s.status !== filter.status) return false
       if (!q) return true
       const hay = [s.nome, s.servidor?.nome].filter(Boolean).join(' ').toLowerCase()
@@ -162,6 +165,30 @@ export default function Servidores() {
     }
   }
 
+  async function confirmarDesativar() {
+    if (!servidorToDesativar) return
+    try {
+      await api.post(`/api/servidores/${servidorToDesativar.id}/desativar`, {})
+      showSuccess(`Servidor «${servidorToDesativar.nome}» desativado. Saiu das estatísticas.`)
+      setServidorToDesativar(null)
+      load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao desativar servidor')
+    }
+  }
+
+  async function confirmarReativar() {
+    if (!servidorToReativar) return
+    try {
+      await api.post(`/api/servidores/${servidorToReativar.id}/reativar`, {})
+      showSuccess(`Servidor «${servidorToReativar.nome}» reativado.`)
+      setServidorToReativar(null)
+      load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao reativar servidor')
+    }
+  }
+
   async function confirmarAdicionarCreditos() {
     if (!servidorToCreditos) return
     if (creditosAdd === '' || creditosAdd < 1) {
@@ -205,6 +232,7 @@ export default function Servidores() {
     online: 'bg-green-900/50 text-green-300',
     instável: 'bg-amber-900/50 text-amber-300',
     offline: 'bg-red-900/50 text-red-300',
+    desativado: 'bg-gray-800 text-gray-400',
   }
   const tipoLabel: Record<string, string> = {
     principal: 'Principal',
@@ -266,6 +294,7 @@ export default function Servidores() {
             <option value="online">Online</option>
             <option value="instável">Instável</option>
             <option value="offline">Offline</option>
+            <option value="desativado">Desativado</option>
           </RoveSelect>
         </div>
         <div className="plural-filter-search">
@@ -298,7 +327,7 @@ export default function Servidores() {
             <div
               key={s.id}
               className={`plural-panel p-4 sm:p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between ${
-                s.status === 'offline'
+                s.status === 'offline' || s.status === 'desativado'
                   ? 'border-white/40'
                   : s.status === 'instável'
                     ? 'border-white/25'
@@ -369,7 +398,7 @@ export default function Servidores() {
                 </div>
               </div>
               <div className="plural-actions flex-wrap self-stretch sm:self-auto sm:shrink-0">
-                {isLimitado(s) ? (
+                {s.status !== 'desativado' && isLimitado(s) ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -381,7 +410,7 @@ export default function Servidores() {
                   >
                     <Coins className="w-4 h-4" />
                   </button>
-                ) : s.tipo === 'principal' ? (
+                ) : s.status !== 'desativado' && s.tipo === 'principal' ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -394,7 +423,7 @@ export default function Servidores() {
                     <RefreshCw className="w-4 h-4" />
                   </button>
                 ) : null}
-                {s.status !== 'offline' && (
+                {s.status !== 'offline' && s.status !== 'desativado' && (
                   <button
                     type="button"
                     onClick={() => setServidorToSuspender(s)}
@@ -402,6 +431,25 @@ export default function Servidores() {
                     title="Suspender servidor"
                   >
                     <AlertTriangle className="w-4 h-4" />
+                  </button>
+                )}
+                {s.status !== 'desativado' ? (
+                  <button
+                    type="button"
+                    onClick={() => setServidorToDesativar(s)}
+                    className="plural-action"
+                    title="Desativar (sai das estatísticas)"
+                  >
+                    <PowerOff className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setServidorToReativar(s)}
+                    className="plural-action"
+                    title="Reativar servidor"
+                  >
+                    <CheckCircle className="w-4 h-4" />
                   </button>
                 )}
                 <button
@@ -532,6 +580,39 @@ export default function Servidores() {
         />
       )}
 
+      {servidorToDesativar && (
+        <PluralConfirmModal
+          onClose={() => setServidorToDesativar(null)}
+          onConfirm={confirmarDesativar}
+          icon={PowerOff}
+          title="Desativar servidor"
+          subtitle={
+            <>
+              O servidor <span className="font-medium text-white">{servidorToDesativar.nome}</span> sai das estatísticas.
+            </>
+          }
+          description="Deixa de contar nos custos, alertas e totais. Pode reativá-lo mais tarde."
+          confirmLabel="Desativar"
+        />
+      )}
+
+      {servidorToReativar && (
+        <PluralConfirmModal
+          onClose={() => setServidorToReativar(null)}
+          onConfirm={confirmarReativar}
+          icon={CheckCircle}
+          title="Reativar servidor"
+          subtitle={
+            <>
+              O servidor <span className="font-medium text-white">{servidorToReativar.nome}</span> volta a estado{' '}
+              <span className="font-medium text-white">online</span>.
+            </>
+          }
+          description="O servidor volta a entrar nas estatísticas e nos alertas."
+          confirmLabel="Reativar"
+        />
+      )}
+
       {servidorToDelete && (
         <PluralConfirmModal
           onClose={() => setServidorToDelete(null)}
@@ -572,6 +653,7 @@ export default function Servidores() {
                     <option value="online">Online</option>
                     <option value="instável">Instável</option>
                     <option value="offline">Offline</option>
+                    <option value="desativado">Desativado</option>
                   </RoveSelect>
                 </div>
               </div>

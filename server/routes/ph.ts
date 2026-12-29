@@ -65,7 +65,7 @@ router.get('/summary', async (_req, res) => {
     prisma.sala.count({ where: { status: 'ativo' } }),
     prisma
       .$queryRawUnsafe<Array<{ total: number | string }>>(
-        `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal' AND creditos_infinitos = true`
+        `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal' AND creditos_infinitos = true AND status <> 'desativado'`
       )
       .then((r) => Number(r[0]?.total ?? 0))
       .catch(() => 0),

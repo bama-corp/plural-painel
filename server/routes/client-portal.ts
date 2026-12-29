@@ -71,8 +71,8 @@ router.post('/login', clientPortalAuthRateLimit, async (req, res) => {
     if (!(await bcrypt.compare(String(pin), client.portalPinHash))) {
       return res.status(401).json({ error: 'WhatsApp ou PIN incorretos.' })
     }
-    if (client.status === 'cancelado') {
-      return res.status(403).json({ error: 'Conta cancelada. Contacte a Rove+.' })
+    if (client.status === 'cancelado' || client.status === 'desativado') {
+      return res.status(403).json({ error: 'Conta cancelada ou desativada. Contacte a Rove+.' })
     }
     const payload: ClientPortalJwtPayload = { clientId: client.id, typ: 'client_portal' }
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
@@ -99,7 +99,7 @@ router.post('/recover-pin', clientPortalRecoverRateLimit, async (req, res) => {
   try {
     const client = await findClientByWhatsappInput(String(whatsapp))
     // Resposta neutra para não expor se o número existe.
-    if (!client || client.status === 'cancelado') {
+    if (!client || client.status === 'cancelado' || client.status === 'desativado') {
       return res.json({
         ok: true,
         message:
@@ -254,12 +254,12 @@ router.get('/notificacoes', clientPortalMiddleware, async (req, res) => {
   const dias = diasAteDataFim(client.dataFim)
   const dataStr = new Date(client.dataFim).toLocaleDateString('pt-BR')
 
-  if (client.status === 'cancelado') {
+  if (client.status === 'cancelado' || client.status === 'desativado') {
     items.push({
       id: 'conta-cancelada',
       tipo: 'danger',
-      titulo: 'Conta cancelada',
-      mensagem: 'A sua conta está cancelada. Contacte a Rove+ para mais informações.',
+      titulo: client.status === 'desativado' ? 'Conta desativada' : 'Conta cancelada',
+      mensagem: 'A sua conta está cancelada ou desativada. Contacte a Rove+ para mais informações.',
     })
   } else if (client.status === 'vencido') {
     items.push({
@@ -416,8 +416,8 @@ router.post('/indicacoes', clientPortalMiddleware, async (req, res) => {
   }
   const client = await prisma.client.findUnique({ where: { id: clientId } })
   if (!client) return res.status(404).json({ error: 'Cliente não encontrado' })
-  if (client.status === 'cancelado') {
-    return res.status(403).json({ error: 'Conta cancelada. Não é possível registar indicações.' })
+  if (client.status === 'cancelado' || client.status === 'desativado') {
+    return res.status(403).json({ error: 'Conta cancelada ou desativada. Não é possível registar indicações.' })
   }
   const selfKey = normalizeClientWhatsappKey(client.whatsapp)
   if (keyNew === selfKey) {

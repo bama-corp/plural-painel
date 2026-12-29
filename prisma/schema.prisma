@@ -54,7 +54,7 @@ model Client {
   inscricaoPaga Boolean?  @map("inscricao_paga") // Netflix: se já pagou a inscrição
   salaId       Int?      @map("sala_id")        // Netflix Plano Room: sala (conta) gerida no painel
   sala         Sala?     @relation(fields: [salaId], references: [id])
-  status        String    @default("ativo") // ativo | vencido | cancelado
+  status        String    @default("ativo") // ativo | vencido | cancelado | desativado
   indicacoes    Int       @default(0)       // total de indicações deste cliente
   whatsappNotificadoVencimentoAt DateTime? @map("whatsapp_notificado_vencimento_at")
   portalPinHash String? @map("portal_pin_hash") // PIN bcrypt para login em /cliente
@@ -121,7 +121,7 @@ model Sala {
   dataFim     DateTime? @map("data_fim") // renovação da conta Netflix (independente dos clientes)
   dataInicio  DateTime? @map("data_inicio")
   custoMensal Decimal?  @db.Decimal(12, 2) @map("custo_mensal")
-  status      String    @default("ativo") // ativo | suspenso
+  status      String    @default("ativo") // ativo | suspenso | desativado
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -147,7 +147,7 @@ model Servidor {
   creditos      Int       @default(0)
   /// Valor pago por cada crédito (só painéis limitados)
   valorCredito  Decimal?  @db.Decimal(10, 2) @map("valor_credito")
-  status        String    @default("online")    // online | instável | offline
+  status        String    @default("online")    // online | instável | offline | desativado
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

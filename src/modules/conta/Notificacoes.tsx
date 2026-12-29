@@ -217,7 +217,7 @@ export default function Notificacoes() {
   const showServidores = ['admin', 'geral', 'iptv', 'suporte'].includes(role ?? '')
   const showRevendedores = showServidores
   const visibleBadgeKeys = NOTIF_BADGE_KEYS.filter((k) => isBadgeKeyVisibleForRole(k, role))
-  const servidoresOffline = (data?.clientsByServidor ?? []).filter((s) => s.status !== 'online')
+  const servidoresOffline = (data?.clientsByServidor ?? []).filter((s) => s.status !== 'online' && s.status !== 'desativado')
   const badgeCount = countNotifBadge(data, badgePrefs, role)
 
   const alerts = useMemo<AlertItem[]>(() => {

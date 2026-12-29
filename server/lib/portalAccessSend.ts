@@ -23,8 +23,8 @@ export function messageNeedsAreaUrl(message: string): boolean {
 export async function sendClientPortalAccess(
   client: PortalAccessClient
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
-  if (client.status === 'cancelado') {
-    return { ok: false, error: 'Não é possível enviar o acesso de um cliente cancelado.', status: 400 }
+  if (client.status === 'cancelado' || client.status === 'desativado') {
+    return { ok: false, error: 'Não é possível enviar o acesso de um cliente cancelado ou desativado.', status: 400 }
   }
   if (!client.portalPinHash) {
     return { ok: false, error: 'Este cliente ainda não tem a área cliente activa. Defina um PIN primeiro.', status: 400 }

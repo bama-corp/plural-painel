@@ -66,7 +66,7 @@ router.get('/alertas', async (req, res) => {
     Array<{ id: number; nome: string; data_pagamento: Date | null }>
   >(
     `SELECT id, nome, data_pagamento FROM servidores
-     WHERE tipo = 'principal' AND creditos_infinitos = true AND data_pagamento IS NOT NULL
+     WHERE tipo = 'principal' AND creditos_infinitos = true AND status <> 'desativado' AND data_pagamento IS NOT NULL
        AND data_pagamento >= $1 AND data_pagamento <= $2
      ORDER BY data_pagamento ASC`,
     today,
@@ -100,7 +100,7 @@ router.get('/alertas', async (req, res) => {
 
   const inscricoesPendentes = await prisma.client
     .count({
-      where: { servico: 'netflix', inscricaoPaga: false, status: { not: 'cancelado' } },
+      where: { servico: 'netflix', inscricaoPaga: false, status: { notIn: ['cancelado', 'desativado'] } },
     })
     .catch(() => 0)
 

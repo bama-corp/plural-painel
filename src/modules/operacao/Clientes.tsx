@@ -15,6 +15,7 @@ import {
   Film,
   MessageCircle,
   CheckCircle,
+  PowerOff,
   Lock,
   Check,
   Eye,
@@ -151,12 +152,14 @@ interface Sala {
   nome: string
   dataFim?: string | null
   totalClientes?: number
+  status?: string
 }
 
 const statusColors: Record<string, string> = {
   ativo: 'bg-green-900/50 text-green-300',
   vencido: 'bg-red-900/50 text-red-300',
   cancelado: 'bg-gray-700 text-gray-300',
+  desativado: 'bg-gray-800 text-gray-400',
 }
 
 function planoPredefinido(servico: 'iptv' | 'netflix'): { plano: string; valor: number } {
@@ -237,7 +240,7 @@ export default function Clientes() {
     servidorId: '',
     revendedorId: '',
     salaId: '' as string,
-    status: urlStatus === 'ativo' || urlStatus === 'vencido' || urlStatus === 'cancelado' ? urlStatus : '',
+    status: urlStatus === 'ativo' || urlStatus === 'vencido' || urlStatus === 'cancelado' || urlStatus === 'desativado' ? urlStatus : '',
     vencendo: urlVencendo === 'hoje' || urlVencendo === '3dias' || urlVencendo === '7dias' ? urlVencendo : '',
   })
   const loadSeq = useRef(0)
@@ -248,6 +251,8 @@ export default function Clientes() {
   const [clientSala, setClientSala] = useState<Client | null>(null)
   const [salaIdSelect, setSalaIdSelect] = useState<number | ''>('')
   const [clientSuspender, setClientSuspender] = useState<Client | null>(null)
+  const [clientDesativar, setClientDesativar] = useState<Client | null>(null)
+  const [clientReativar, setClientReativar] = useState<Client | null>(null)
   const [clientAvisar, setClientAvisar] = useState<Client | null>(null)
   const [avisarLoading, setAvisarLoading] = useState(false)
   const [clientAcesso, setClientAcesso] = useState<Client | null>(null)
@@ -320,7 +325,7 @@ export default function Clientes() {
     const status = searchParams.get('status')
     const vencendo = searchParams.get('vencendo')
     const servico = searchParams.get('servico')
-    const statusOk = status === 'ativo' || status === 'vencido' || status === 'cancelado'
+    const statusOk = status === 'ativo' || status === 'vencido' || status === 'cancelado' || status === 'desativado'
     const vencendoOk = vencendo === 'hoje' || vencendo === '3dias' || vencendo === '7dias'
     const servicoOk = servico === 'iptv' || servico === 'netflix'
     if (!statusOk && !vencendoOk && !servicoOk) return
@@ -343,13 +348,13 @@ export default function Clientes() {
 
   useEffect(() => {
     if (operadorNetflix) return
-    api.get<Servidor[]>('/api/servidores').then(setServidores).catch(() => setServidores([]))
+    api.get<Servidor[]>('/api/servidores').then((rows) => setServidores(Array.isArray(rows) ? rows : [])).catch(() => setServidores([]))
     api.get<Revendedor[]>('/api/revendedores').then(setRevendedores).catch(() => setRevendedores([]))
   }, [operadorNetflix])
 
   useEffect(() => {
     if (operadorIptv) return
-    api.get<Sala[]>('/api/salas').then(setSalas).catch(() => setSalas([]))
+    api.get<Sala[]>('/api/salas').then((rows) => setSalas((Array.isArray(rows) ? rows : []).filter((s) => s.status !== 'desativado' && s.status !== 'suspenso'))).catch(() => setSalas([]))
   }, [operadorIptv])
 
   /** Deep link: /clientes?id=123 abre o modal de edição. */
@@ -596,6 +601,30 @@ export default function Clientes() {
     }
   }
 
+  async function confirmarDesativar() {
+    if (!clientDesativar) return
+    try {
+      await api.post(`/api/clients/${clientDesativar.id}/desativar`)
+      showSuccess(`Cliente «${clientDesativar.nome}» desativado. Saiu das estatísticas.`)
+      setClientDesativar(null)
+      load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao desativar cliente')
+    }
+  }
+
+  async function confirmarReativar() {
+    if (!clientReativar) return
+    try {
+      await api.post(`/api/clients/${clientReativar.id}/reativar`)
+      showSuccess(`Cliente «${clientReativar.nome}» reativado.`)
+      setClientReativar(null)
+      load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao reativar cliente')
+    }
+  }
+
   async function confirmarAvisar() {
     if (!clientAvisar) return
     setAvisarLoading(true)
@@ -824,6 +853,7 @@ export default function Clientes() {
             <option value="ativo">Ativo</option>
             <option value="vencido">Vencido</option>
             <option value="cancelado">Cancelado</option>
+            <option value="desativado">Desativado</option>
           </RoveSelect>
         </div>
         <div className="plural-filter-field">
@@ -1055,7 +1085,7 @@ export default function Clientes() {
                               <AlertTriangle className="w-4 h-4" />
                             </button>
                           )}
-                          {c.areaClienteAtiva && c.status !== 'cancelado' && (
+                          {c.areaClienteAtiva && c.status !== 'cancelado' && c.status !== 'desativado' && (
                             <button
                               type="button"
                               onClick={() => setClientAcesso(c)}
@@ -1063,6 +1093,26 @@ export default function Clientes() {
                               className="plural-action"
                             >
                               <KeyRound className="w-4 h-4" />
+                            </button>
+                          )}
+                          {c.status !== 'desativado' && c.status !== 'cancelado' && (
+                            <button
+                              type="button"
+                              onClick={() => setClientDesativar(c)}
+                              title="Desativar (sai das estatísticas)"
+                              className="plural-action"
+                            >
+                              <PowerOff className="w-4 h-4" />
+                            </button>
+                          )}
+                          {c.status === 'desativado' && (
+                            <button
+                              type="button"
+                              onClick={() => setClientReativar(c)}
+                              title="Reativar"
+                              className="plural-action"
+                            >
+                              <CheckCircle className="w-4 h-4" />
                             </button>
                           )}
                           {c.status === 'vencido' && (
@@ -1128,6 +1178,38 @@ export default function Clientes() {
           }
           description="Tem a certeza que deseja suspender este cliente?"
           confirmLabel="Suspender"
+        />
+      )}
+
+      {clientDesativar && (
+        <PluralConfirmModal
+          onClose={() => setClientDesativar(null)}
+          onConfirm={confirmarDesativar}
+          icon={PowerOff}
+          title="Desativar cliente"
+          subtitle={
+            <>
+              O cliente <span className="font-medium text-white">{clientDesativar.nome}</span> sai das estatísticas.
+            </>
+          }
+          description="O cliente deixa de contar como ativo ou vencido. Pode reativá-lo mais tarde."
+          confirmLabel="Desativar"
+        />
+      )}
+
+      {clientReativar && (
+        <PluralConfirmModal
+          onClose={() => setClientReativar(null)}
+          onConfirm={confirmarReativar}
+          icon={CheckCircle}
+          title="Reativar cliente"
+          subtitle={
+            <>
+              O cliente <span className="font-medium text-white">{clientReativar.nome}</span> volta às estatísticas.
+            </>
+          }
+          description="Se a data fim ainda não passou, fica ativo. Caso contrário, fica vencido."
+          confirmLabel="Reativar"
         />
       )}
 
@@ -1400,6 +1482,7 @@ export default function Clientes() {
                         <option value="ativo">Ativo</option>
                         <option value="vencido">Vencido</option>
                         <option value="cancelado">Cancelado</option>
+                        <option value="desativado">Desativado</option>
                       </RoveSelect>
                     </div>
                   )}

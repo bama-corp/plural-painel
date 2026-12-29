@@ -26,6 +26,7 @@ import {
   Store,
   CalendarClock,
   LayoutGrid,
+  PowerOff,
 } from 'lucide-react'
 import { api } from '../../api/client'
 import { PluralPageHeader } from '../../components/PluralPageHeader'
@@ -226,6 +227,8 @@ export default function Dashboard() {
   const [salaTablePage, setSalaTablePage] = useState(1)
   const [suspendingServidorId, setSuspendingServidorId] = useState<number | null>(null)
   const [servidorToSuspender, setServidorToSuspender] = useState<{ id: number; nome: string } | null>(null)
+  const [desactivatingServidorId, setDesactivatingServidorId] = useState<number | null>(null)
+  const [servidorToDesativar, setServidorToDesativar] = useState<{ id: number; nome: string } | null>(null)
 
   const loadDashboard = () => {
     setLoading(true)
@@ -242,6 +245,20 @@ export default function Dashboard() {
   useEffect(() => {
     loadDashboard()
   }, [showError])
+
+  async function desativarServidor() {
+    if (!servidorToDesativar) return
+    setDesactivatingServidorId(servidorToDesativar.id)
+    try {
+      await api.post(`/api/servidores/${servidorToDesativar.id}/desativar`, {})
+      setServidorToDesativar(null)
+      loadDashboard()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Não foi possível desativar o servidor.')
+    } finally {
+      setDesactivatingServidorId(null)
+    }
+  }
 
   async function suspenderServidor() {
     if (!servidorToSuspender) return
@@ -602,6 +619,7 @@ export default function Dashboard() {
                           </td>
                           <td className="plural-table-cell-actions" data-label="Ações">
                             <div className="flex justify-end">
+                              <div className="flex justify-end gap-1">
                               {s.status !== 'offline' ? (
                                 <button
                                   type="button"
@@ -612,9 +630,17 @@ export default function Dashboard() {
                                 >
                                   <AlertTriangle className="h-4 w-4" />
                                 </button>
-                              ) : (
-                                <span className="text-xs text-gray-600">—</span>
-                              )}
+                              ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => setServidorToDesativar({ id: s.id, nome: s.nome })}
+                                  disabled={desactivatingServidorId === s.id}
+                                  className="plural-action"
+                                  title="Desativar (sai das estatísticas)"
+                                >
+                                  <PowerOff className="h-4 w-4" />
+                                </button>
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -712,6 +738,25 @@ export default function Dashboard() {
           description="Tem a certeza que deseja suspender este servidor?"
           confirmLabel={suspendingServidorId != null ? 'A suspender…' : 'Suspender'}
           loading={suspendingServidorId != null}
+        />
+      )}
+
+      {servidorToDesativar && (
+        <PluralConfirmModal
+          onClose={() => {
+            if (desactivatingServidorId == null) setServidorToDesativar(null)
+          }}
+          onConfirm={desativarServidor}
+          icon={PowerOff}
+          title="Desativar servidor"
+          subtitle={
+            <>
+              O servidor <span className="font-medium text-white">{servidorToDesativar.nome}</span> sai das estatísticas.
+            </>
+          }
+          description="Deixa de contar nos custos, alertas e totais. Pode reativá-lo em Servidores."
+          confirmLabel={desactivatingServidorId != null ? 'A desativar…' : 'Desativar'}
+          loading={desactivatingServidorId != null}
         />
       )}
     </motion.div>

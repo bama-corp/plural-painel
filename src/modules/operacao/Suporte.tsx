@@ -557,7 +557,7 @@ export default function Suporte() {
   )
 
   const globalRecipients = useMemo(
-    () => globalClients.filter((c) => c.status !== 'cancelado'),
+    () => globalClients.filter((c) => c.status !== 'cancelado' && c.status !== 'desativado'),
     [globalClients]
   )
 

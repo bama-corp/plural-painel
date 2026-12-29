@@ -8,6 +8,7 @@ import { notifyPanelUsers, notifySalaClients, formatDateBr, markExpiredClientsSt
 import { activeClientsCountSelect } from '../lib/activeClients.js'
 import { decryptField, encryptField } from '../lib/fieldCrypto.js'
 import { recordSalaPayment, readyFinance } from '../lib/financeService.js'
+import { STATUS_DESATIVADO } from '../lib/inactiveStatus.js'
 
 const router = Router()
 
@@ -150,6 +151,46 @@ router.post('/:id/suspender', auditLog('suspend_sala', 'sala'), async (req, res)
     })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Erro ao suspender'
+    res.status(500).json({ error: message })
+  }
+})
+
+router.post('/:id/desativar', auditLog('deactivate_sala', 'sala'), async (req, res) => {
+  const user = (req as unknown as { user: AuthPayload }).user
+  if (!canManageSalas(user.role)) return res.status(403).json({ error: 'Sem permissão para desativar salas' })
+  const id = Number(req.params.id)
+  const existing = await prisma.sala.findUnique({ where: { id } })
+  if (!existing) return res.status(404).json({ error: 'Sala não encontrada' })
+  try {
+    await ensureSalaStatusColumn()
+    const current = await prisma.$queryRawUnsafe<Array<{ status: string }>>(
+      'SELECT status FROM salas WHERE id = $1',
+      id
+    ).then((r) => r[0]?.status ?? 'ativo')
+    if (current === STATUS_DESATIVADO) {
+      return res.status(400).json({ error: 'Sala já está desativada.' })
+    }
+    await prisma.$executeRawUnsafe('UPDATE salas SET status = $1 WHERE id = $2', STATUS_DESATIVADO, id)
+    const [row] = await prisma.$queryRawUnsafe<Array<{ id: number; nome: string; observacoes: string | null; data_fim: Date | null; status: string; createdAt: Date; updatedAt: Date }>>(
+      'SELECT id, nome, observacoes, data_fim, status, "createdAt", "updatedAt" FROM salas WHERE id = $1',
+      id
+    )
+    const countResult = await prisma.$queryRawUnsafe<Array<{ count: number }>>('SELECT COUNT(*)::int as count FROM clients WHERE sala_id = $1', id)
+    const totalClientes = countResult[0]?.count ?? 0
+    if (!row) return res.status(500).json({ error: 'Erro ao obter sala após desativar' })
+    void notifyPanelUsers('salas', `Sala Netflix desativada: "${row.nome}" (${totalClientes} cliente(s)). Saiu das estatísticas.`)
+    res.json({
+      id: row.id,
+      nome: row.nome,
+      observacoes: row.observacoes,
+      dataFim: row.data_fim,
+      status: row.status,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      totalClientes,
+    })
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erro ao desativar'
     res.status(500).json({ error: message })
   }
 })

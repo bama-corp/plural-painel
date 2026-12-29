@@ -87,8 +87,8 @@ export async function sendSupportWhatsAppToClient(
     if (!portal?.portalPinHash) {
       return { ok: false, error: 'Área cliente inactiva — defina um PIN primeiro' }
     }
-    if (portal.status === 'cancelado') {
-      return { ok: false, error: 'Cliente cancelado' }
+    if (portal.status === 'cancelado' || portal.status === 'desativado') {
+      return { ok: false, error: portal.status === 'desativado' ? 'Cliente desativado' : 'Cliente cancelado' }
     }
     if (messageNeedsPortalPin(rawMessage)) {
       const pinMap = await getPortalPinPlainMap([client.id])

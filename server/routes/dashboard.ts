@@ -4,6 +4,7 @@ import { authMiddleware, getRoleServicoFilter, canAccessServidores, canAccessSal
 import type { AuthPayload } from '../middleware/auth.js'
 import { markExpiredClientsStatus, notifyPendingVencidosWhatsApp } from '../lib/whatsappNotify.js'
 import { activeClientsCountSelect } from '../lib/activeClients.js'
+import { servidorEmUsoWhere, salaAtivaWhere } from '../lib/inactiveStatus.js'
 
 const router = Router()
 
@@ -78,6 +79,7 @@ router.get('/', async (req, res) => {
     roleFilter === 'iptv' ? 0 : prisma.client.count({ where: clientWhereNetflix }),
     roleFilter === 'netflix' ? 0 : prisma.client.count({ where: clientWhereIptv }),
     canAccessServidores(user.role) ? prisma.servidor.findMany({
+      where: servidorEmUsoWhere(),
       select: {
         id: true,
         nome: true,
@@ -111,7 +113,7 @@ router.get('/', async (req, res) => {
       select: { valor: true },
     }).then((arr) => arr.reduce((s, c) => s + Number(c.valor), 0)),
     canAccessServidores(user.role) ? prisma.revendedor.count() : 0,
-    canAccessServidores(user.role) ? prisma.client.count({ where: { ...clientWhereRole, revendedorId: { not: null } } }) : 0,
+    canAccessServidores(user.role) ? prisma.client.count({ where: { ...clientWhereRole, revendedorId: { not: null }, status: { notIn: ['cancelado', 'desativado'] } } }) : 0,
     prisma.client.findMany({
       where: roleFilter ? { ...clientWhereBase, servico: roleFilter } : clientWhereBase,
       select: { valor: true, dataFim: true, servico: true, servidorId: true },
@@ -124,12 +126,13 @@ router.get('/', async (req, res) => {
       select: { valor: true, servico: true },
     }),
     canAccessServidores(user.role)
-      ? prisma.servidor.findMany({ select: { id: true, nome: true } })
+      ? prisma.servidor.findMany({ where: servidorEmUsoWhere(), select: { id: true, nome: true } })
       : [],
     canAccessSalas(user.role) ? prisma.sala.count({ where: salasVencendoWhere }) : 0,
     canAccessSalas(user.role) ? prisma.sala.count({ where: salasVencidasWhere }) : 0,
     canAccessSalas(user.role)
       ? prisma.sala.findMany({
+          where: salaAtivaWhere(),
           select: {
             id: true,
             nome: true,
@@ -140,7 +143,7 @@ router.get('/', async (req, res) => {
     canAccessServidores(user.role)
       ? prisma
           .$queryRawUnsafe<Array<{ total: number | string }>>(
-            `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal' AND creditos_infinitos = true`
+            `SELECT COALESCE(SUM(mensalidade), 0) as total FROM servidores WHERE tipo = 'principal' AND creditos_infinitos = true AND status <> 'desativado'`
           )
           .then((r) => Number(r[0]?.total ?? 0))
           .catch(() => 0)

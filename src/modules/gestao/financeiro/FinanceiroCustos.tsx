@@ -83,7 +83,8 @@ export function FinanceiroCustos({
 
   const canShowNetflix = servicoView === 'todos' || servicoView === 'netflix'
   const canShowIptv = servicoView === 'todos' || servicoView === 'iptv'
-  const principais = servidores.filter((s) => s.tipo === 'principal')
+  const principais = servidores.filter((s) => s.tipo === 'principal' && s.status !== 'desativado')
+  const salasAtivas = salas.filter((s) => (s.status || 'ativo') === 'ativo')
 
   async function confirmarPagarSala() {
     if (!salaToPagar) return
@@ -369,9 +370,9 @@ export function FinanceiroCustos({
               </thead>
               <tbody>
                 {(() => {
-                  const totalPages = Math.max(1, Math.ceil(salas.length / ROWS_PER_PAGE))
+                  const totalPages = Math.max(1, Math.ceil(salasAtivas.length / ROWS_PER_PAGE))
                   const page = Math.min(salaTablePage, totalPages)
-                  return salas.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE).map((s) => {
+                  return salasAtivas.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE).map((s) => {
                     const days = daysUntilSala(s.dataFim)
                     const urgent = days !== null && days <= 3 && days >= 0
                     const exp = days !== null && days < 0
@@ -416,8 +417,8 @@ export function FinanceiroCustos({
               </tbody>
             </table>
           <TablePagination
-            totalItems={salas.length}
-            currentPage={Math.min(salaTablePage, Math.max(1, Math.ceil(salas.length / ROWS_PER_PAGE)))}
+            totalItems={salasAtivas.length}
+            currentPage={Math.min(salaTablePage, Math.max(1, Math.ceil(salasAtivas.length / ROWS_PER_PAGE)))}
             onPageChange={setSalaTablePage}
           />
         </PluralTableShell>

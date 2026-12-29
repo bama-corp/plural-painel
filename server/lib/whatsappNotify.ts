@@ -153,7 +153,7 @@ export async function notifySalaClients(
   message: string | ((nome: string, dataFim: string) => string)
 ): Promise<void> {
   const clients = await prisma.client.findMany({
-    where: { salaId, status: { not: 'cancelado' } },
+    where: { salaId, status: { notIn: ['cancelado', 'desativado'] } },
     select: { nome: true, whatsapp: true, dataFim: true },
   })
   const seen = new Set<string>()

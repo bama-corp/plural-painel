@@ -107,7 +107,7 @@ export function countNotifBadge(
     n += Number(data.salasVencendo ?? 0)
   }
   if (isBadgeKeyVisibleForRole('servidoresOffline', role) && prefs.servidoresOffline) {
-    n += (data.clientsByServidor ?? []).filter((s) => s.status !== 'online').length
+    n += (data.clientsByServidor ?? []).filter((s) => s.status !== 'online' && s.status !== 'desativado').length
   }
 
   return n

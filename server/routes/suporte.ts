@@ -430,7 +430,7 @@ router.post(
         where.servico = filters.servico
       }
       if (isGlobal) {
-        where.status = { not: 'cancelado' }
+        where.status = { notIn: ['cancelado', 'desativado'] }
       } else if (
         filters.status === 'ativo' ||
         filters.status === 'vencido' ||
