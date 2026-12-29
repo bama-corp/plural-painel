@@ -174,6 +174,8 @@ router.get('/alertas', async (req, res) => {
   })
 })
 
+// Vercel Hobby só aceita cron uma vez por dia. Vários horários diários
+// substituem o antigo "0 * * * *", que fazia o deploy falhar.
 router.get('/regras-suporte', async (req, res) => {
   const secret = process.env.CRON_SECRET
   if (process.env.NODE_ENV === 'production' && !secret) {
