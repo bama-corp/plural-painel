@@ -256,6 +256,14 @@
     @apply relative w-full min-w-0 sm:min-w-[180px] sm:flex-1;
   }
 
+  @media (max-width: 639px) {
+    .plural-filter-bar > .plural-icon-btn {
+      align-self: flex-start;
+      min-width: 42px;
+      min-height: 42px;
+    }
+  }
+
   .plural-input {
     @apply w-full min-h-[42px] rounded-sm border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white placeholder:text-white/35 outline-none transition-colors;
   }

@@ -924,11 +924,11 @@ export default function Utilizadores() {
           }
         />
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           <button
             type="button"
             onClick={() => setSection('operadores')}
-            className={`plural-tab ${section === 'operadores' ? 'plural-tab-active' : ''}`}
+            className={`plural-tab w-full sm:w-auto ${section === 'operadores' ? 'plural-tab-active' : ''}`}
           >
             <UserCog className="w-4 h-4 shrink-0" />
             Operadores do painel
@@ -936,7 +936,7 @@ export default function Utilizadores() {
           <button
             type="button"
             onClick={() => setSection('clientes')}
-            className={`plural-tab ${section === 'clientes' ? 'plural-tab-active' : ''}`}
+            className={`plural-tab w-full sm:w-auto ${section === 'clientes' ? 'plural-tab-active' : ''}`}
           >
             <Smartphone className="w-4 h-4 shrink-0" />
             Acesso clientes
@@ -1258,7 +1258,7 @@ export default function Utilizadores() {
                 type="button"
                 onClick={toggleSelectAllSendable}
                 disabled={sendableFilteredClients.length === 0}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-netflix-border text-xs text-gray-300 hover:bg-white/5 disabled:opacity-40"
+                className="inline-flex w-full items-center justify-center gap-1.5 h-9 px-3 rounded-md border border-netflix-border text-xs text-gray-300 hover:bg-white/5 disabled:opacity-40 sm:w-auto"
               >
                 <Users className="w-3.5 h-3.5" />
                 {allSendableSelected ? 'Limpar selecção' : 'Seleccionar todos'}

@@ -1039,7 +1039,7 @@ export default function Suporte() {
             {waStatus?.connected ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
             <span>{waStatus?.message ?? 'A verificar WhatsApp…'}</span>
           </div>
-          <div className="flex flex-wrap gap-2 justify-end">
+          <div className="flex flex-wrap gap-2 justify-start sm:justify-end">
             <button
               type="button"
               onClick={() => void refreshWaStatus()}
@@ -1615,7 +1615,7 @@ export default function Suporte() {
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:flex-wrap sm:justify-end">
                   <button
                     type="button"
                     onClick={() => {
@@ -1623,7 +1623,7 @@ export default function Suporte() {
                       setAttachedImage(null)
                     }}
                     disabled={(!message.trim() && !attachedImage) || sending}
-                    className="h-9 px-3 rounded-md border border-netflix-border text-sm text-gray-400 hover:text-white disabled:opacity-40"
+                    className="h-10 w-full px-3 rounded-md border border-netflix-border text-sm text-gray-400 hover:text-white disabled:opacity-40 sm:h-9 sm:w-auto"
                   >
                     Limpar
                   </button>
@@ -1631,7 +1631,7 @@ export default function Suporte() {
                     type="button"
                     onClick={openAccessConfirm}
                     disabled={sending || accessSending || recipientIds.length === 0}
-                    className="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-netflix-border text-sm text-gray-300 hover:bg-white/5 hover:text-white disabled:opacity-40"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 px-3 rounded-md border border-netflix-border text-sm text-gray-300 hover:bg-white/5 hover:text-white disabled:opacity-40 sm:h-9 sm:w-auto"
                   >
                     <KeyRound className="w-4 h-4" />
                     {recipientIds.length > 1
@@ -1642,7 +1642,7 @@ export default function Suporte() {
                     type="button"
                     onClick={openConfirm}
                     disabled={!message.trim() || sending || recipientIds.length === 0}
-                    className="inline-flex items-center gap-2 h-9 px-4 rounded-sm bg-accent-500 hover:bg-accent-400 text-sm font-medium text-black disabled:opacity-40"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 px-4 rounded-sm bg-accent-500 hover:bg-accent-400 text-sm font-medium text-black disabled:opacity-40 sm:h-9 sm:w-auto"
                   >
                     <Send className="w-4 h-4" />
                     {isGlobal
