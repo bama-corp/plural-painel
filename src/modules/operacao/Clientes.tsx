@@ -577,7 +577,7 @@ export default function Clientes() {
         creditosWarning?: string
         creditosGastos?: unknown[]
       }>(`/api/clients/${clientRenovar.id}/renovar`, { meses })
-      showSuccess(`Renovação de ${meses} mês(es) registada para «${clientRenovar.nome}». A validade actualiza após o pagamento.`)
+      showSuccess(`Cliente «${clientRenovar.nome}» renovado por ${meses} mês(es).`)
       if (result?.creditosWarning) {
         showWarning(result.creditosWarning)
       }
@@ -1069,7 +1069,7 @@ export default function Clientes() {
                                 setClientRenovar(c)
                                 setRenovarMeses('')
                               }}
-                              title="Renovar (validade após pagamento)"
+                              title="Renovar"
                               className="plural-action"
                             >
                               <RefreshCw className="w-4 h-4" />
@@ -1297,7 +1297,7 @@ export default function Clientes() {
           icon={RefreshCw}
           title="Renovar cliente"
           subtitle={<span className="font-medium text-white">{clientRenovar.nome}</span>}
-          detail="A cobrança fica em aberto. A validade só avança depois do pagamento confirmado."
+          detail="A data fim avança de imediato. A cobrança fica registada no financeiro."
           confirmLabel="Renovar"
           confirmDisabled={renovarMeses === ''}
           maxWidth="max-w-sm"

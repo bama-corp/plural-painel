@@ -78,8 +78,8 @@ const SECOES: Secao[] = [
         titulo: 'Renovar cliente',
         passos: [
           'Clique no botão "Renovar" na linha do cliente.',
-          'A data fim será prolongada conforme o plano (mensalidade).',
-          'Confirme a renovação. O cliente só pode ser renovado se estiver ativo.',
+          'Selecione quantos meses pretende atribuir.',
+          'Confirme a renovação. A data fim avança de imediato e a cobrança fica registada no financeiro.',
         ],
       },
       {

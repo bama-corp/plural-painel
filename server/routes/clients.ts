@@ -24,7 +24,8 @@ import { ensureClientTableColumns, ensureClientIptvAccountsTable, syncClientIptv
 import { ensureClientRoveId, ensureRoveIdsForClients } from '../lib/roveId.js'
 import { decryptField, encryptField } from '../lib/fieldCrypto.js'
 import { notifyPhPanel } from '../lib/notifyPh.js'
-import { onClientCreated, onClientRenewed, onMarcarPago, onInscricaoPaga } from '../lib/financeService.js'
+import { onClientCreated, onClientRenewed, onMarcarPago, onInscricaoPaga, recordCreditConsumption } from '../lib/financeService.js'
+import { debitarCreditosRenovacaoCliente } from '../lib/servidorCreditos.js'
 import { MAX_PORTAL_ACCESS_BULK, sendClientPortalAccess } from '../lib/portalAccessSend.js'
 import { STATUS_DESATIVADO } from '../lib/inactiveStatus.js'
 
@@ -86,7 +87,11 @@ async function ensurePortalFirstLoginColumn(): Promise<void> {
 function adicionarMesesADataFim(base: Date, meses: number): Date {
   const d = new Date(base)
   d.setHours(0, 0, 0, 0)
+  const billingDay = d.getDate()
+  d.setDate(1)
   d.setMonth(d.getMonth() + meses)
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+  d.setDate(Math.min(billingDay, lastDay))
   return d
 }
 
@@ -560,18 +565,56 @@ router.post('/:id/renovar', auditLog('renew_client', 'client'), async (req, res)
     valorMensal: valor != null ? Number(valor) : undefined,
     userId: user.userId,
   })
+  await prisma.client.update({
+    where: { id },
+    data: {
+      dataFim,
+      valor: valor != null ? Number(valor) : client.valor,
+      status: 'ativo',
+      whatsappNotificadoVencimentoAt: null,
+    },
+  })
+  if (charge?.id) {
+    await prisma.financeCharge.update({
+      where: { id: charge.id },
+      data: { assinaturaAplicada: true },
+    }).catch((e) => {
+      console.error('[clients] marcar renovação aplicada:', e)
+    })
+  }
+  const creditosResult =
+    client.servico === 'iptv'
+      ? await debitarCreditosRenovacaoCliente(id, mesesAdd).catch((e) => {
+          console.error('[clients] debitarCreditosRenovacaoCliente:', e)
+          return { gastos: [], warning: null as string | null }
+        })
+      : { gastos: [], warning: null as string | null }
+  for (const g of creditosResult.gastos) {
+    await recordCreditConsumption({ servidorId: g.servidorId, clientId: id, quantidade: g.gastou }).catch((e) => {
+      console.error('[clients] consumo créditos:', e)
+    })
+  }
   const updated = await prisma.client.findUnique({ where: { id }, include: { sala: true } })
   if (!updated) return res.status(404).json({ error: 'Cliente não encontrado' })
+  const fimStr = dataFim.toLocaleDateString('pt-BR')
+  void sendWhatsAppMessage(client.whatsapp, templates.renovado(client.nome, fimStr)).catch(() => {})
+  void notifyPhPanel({
+    event: 'renovar',
+    clientId: id,
+    clientName: updated.nome,
+    amount: Number(updated.valor),
+    servico: String(updated.servico),
+  })
   void notifyPanelUsers(
     'financeiro',
-    `Renovação pendente de pagamento: ${updated.nome} — ${mesesAdd} mês(es). A validade actualiza após confirmação do pagamento.`
+    `Cliente renovado: ${updated.nome} — +${mesesAdd} mês(es). Nova validade ${formatDateBr(dataFim)}.`
   )
   res.json({
     ...sanitizeClientDetail({ ...updated, valor: Number(updated.valor) } as Record<string, unknown>),
     areaClienteAtiva: !!updated.portalPinHash,
     cobrancaId: charge?.id,
-    dataFimPrevista: dataFim,
-    aguardaPagamento: true,
+    creditosGastos: creditosResult.gastos.length > 0 ? creditosResult.gastos : undefined,
+    creditosWarning: creditosResult.warning || undefined,
   })
 })
 

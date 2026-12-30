@@ -173,6 +173,18 @@ export async function refreshOpenChargeStates(): Promise<void> {
 }
 
 export async function findOpenCharge(clientId: number, tipo: string) {
+  if (tipo === 'assinatura') {
+    const pendingRenewal = await prisma.financeCharge.findFirst({
+      where: {
+        clientId,
+        tipo,
+        estado: { in: ['pendente', 'parcial', 'vencido'] },
+        assinaturaAplicada: false,
+      },
+      orderBy: { dataVencimento: 'asc' },
+    })
+    if (pendingRenewal) return pendingRenewal
+  }
   return prisma.financeCharge.findFirst({
     where: { clientId, tipo, estado: { in: ['pendente', 'parcial', 'vencido'] } },
     orderBy: { dataVencimento: 'asc' },

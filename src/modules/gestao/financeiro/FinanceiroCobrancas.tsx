@@ -151,7 +151,7 @@ export function FinanceiroCobrancas({
         await api.post(`/api/clients/${clientRenovar.id}/ativar`)
       }
       await api.post(`/api/clients/${clientRenovar.id}/renovar`, { meses })
-      showSuccess(`Renovação de ${meses} mês(es) registada para «${clientRenovar.nome}». A validade actualiza após o pagamento.`)
+      showSuccess(`Cliente «${clientRenovar.nome}» renovado por ${meses} mês(es).`)
       setClientRenovar(null)
       setRenovarMeses('')
       await load()
@@ -556,7 +556,7 @@ export function FinanceiroCobrancas({
             </>
           ) : undefined
         }
-        description="A cobrança fica em aberto. A validade só avança depois do pagamento confirmado."
+        description="A data fim avança de imediato. A cobrança fica registada no financeiro."
         confirmLabel="Confirmar renovação"
         confirmDisabled={renovarMeses === ''}
         loading={submitting}
